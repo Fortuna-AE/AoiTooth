@@ -29,5 +29,9 @@ Python 3.14 以上が必要。
 
 ## 状態
 
-着手順 (1)「純コア」まで実装済み: `domain/`（プロファイルモデル・値型・OTA 規則）、
-`adapters/`（YAML プロファイルリポジトリ・codec）、境界検査、CI。BLE と GUI は未実装。
+着手順 (1)「純コア」+ (2)「BLE 層」まで実装済み: `domain/`（プロファイルモデル・値型・OTA 規則）、
+`adapters/`（YAML プロファイルリポジトリ・codec・`bleak_transport.py`）、
+`application/ota.py`（OTA オーケストレーション）、境界検査、CI。GUI は未実装。
+
+`adapters/bleak_transport.py` は実機・手動確認のみで CI には含まれない（`docs/architecture.md`
+のテスト戦略を参照）。実機で `scan → connect → discover → read → notify` を確認済み。
