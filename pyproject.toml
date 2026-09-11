@@ -1,0 +1,40 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ble-diag-console"
+version = "0.0.0"
+description = "Profile-driven BLE diagnostics and OTA console"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "PyYAML>=6.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.9",
+]
+
+[project.scripts]
+ble-diag-console = "ble_diag_console.__main__:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ble_diag_console"]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+# Architecture boundaries are checked by scripts/check_architecture.py (pure
+# stdlib). import-linter would be the off-the-shelf choice, but its grimp core
+# has no Python 3.14 wheel yet.

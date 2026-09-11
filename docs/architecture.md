@@ -1,0 +1,106 @@
+# アーキテクチャ
+
+`ble-diag-console` は、機械可読な GATT プロファイルを入力として動作する、デバイス非依存の BLE 診断・OTA クライアントである。プロファイルが唯一の特化要素であり、同梱する XIAO ESP32 系のプロファイルはその一例にすぎない。
+
+構成方針はクリーンアーキテクチャに従う。ソースコードの依存は常に内側（ドメイン）へ向き、内側のリングは外側のリング（フレームワーク・I/O）を一切知らない。
+
+## リングとディレクトリの対応
+
+| CA リング | ディレクトリ | 中身 | 依存してよい先 |
+| --- | --- | --- | --- |
+| Entities | `src/ble_diag_console/domain/` | GATT プロファイルのドメインモデル、値型の純粋な encode/decode、OTA 状態機械、ドメインエラー | 標準ライブラリのみ |
+| Use Cases | `src/ble_diag_console/application/` | ユースケースと**ポート**（抽象インターフェース） | `domain/` |
+| Interface Adapters | `src/ble_diag_console/adapters/` | codec、YAML プロファイルリポジトリ、bleak トランスポート、presenter（Qt 非依存の ViewModel） | `application/`, `domain/` |
+| Frameworks & Drivers | `src/ble_diag_console/ui/`, `src/ble_diag_console/infrastructure/` | PySide6 + qasync、CLI、`importlib.resources`、DI 配線、composition root | 全リング（内向き） |
+
+## ディレクトリ構成
+
+```
+ble-diag-console/
+├── docs/                              # 設計・仕様文書（本ディレクトリ）
+├── pyproject.toml                     # 依存 + Briefcase 設定
+├── src/ble_diag_console/
+│   ├── domain/
+│   │   ├── profile.py                 # Profile / Service / Characteristic / AccessRequirement
+│   │   ├── value_types.py             # 「signed 16bit・0.01℃ 単位」等の純粋な encode/decode
+│   │   ├── ota.py                     # OtaState の遷移（純粋）
+│   │   └── errors.py
+│   ├── application/
+│   │   ├── ports.py                   # BleTransportPort / ProfileRepositoryPort（Protocol）
+│   │   ├── device.py                  # scan / connect / disconnect
+│   │   ├── diagnostics.py             # read / subscribe
+│   │   ├── settings.py                # write（暗号化要求のハンドリング）
+│   │   └── ota.py                     # 進捗コールバック付き OTA オーケストレーション
+│   ├── adapters/
+│   │   ├── codec.py                   # プロファイルを走査して value_types を適用する
+│   │   ├── yaml_profile_repository.py # YAML → domain モデル
+│   │   ├── bleak_transport.py         # BleTransportPort の実装
+│   │   └── presenters/               # diagnostics / settings / ota の ViewModel（Qt 非依存）
+│   ├── infrastructure/
+│   │   ├── container.py               # 依存の配線（DI）
+│   │   └── resources.py               # importlib.resources で同梱プロファイルを読む
+│   ├── ui/
+│   │   ├── gui/                       # app.py（qasync 起動）/ main_window / *_view
+│   │   └── cli/main.py               # 同じユースケースを叩く薄い CLI
+│   ├── resources/profiles/
+│   │   └── xiao-esp32c3.yml           # パッケージデータとして同梱
+│   └── __main__.py                    # composition root
+└── tests/{domain,application,adapters}/   # src をミラーする。transport / ui は手動確認
+```
+
+## 各層の責務
+
+### domain/
+
+製品・デバイスに依存しない純粋な規則のみ。I/O もフレームワークも import しない。
+
+- `profile.py`: GATT プロファイルのドメインモデル。サービス、characteristic、値の形式、アクセス要件（暗号化要否）を表す。
+- `value_types.py`: 「signed 16bit・0.01℃ 単位」「unsigned 32bit・秒」「可変長文字列」といった値型ごとの `bytes ↔ 値` 変換。純粋関数。
+- `ota.py`: OTA の状態（IDLE / IN_PROGRESS / SUCCESS / ERROR）と、開始・中断・完了・失敗の遷移規則。バイト列のフレーミングは持たない。
+- `errors.py`: ドメインレベルの例外型。
+
+### application/
+
+アプリケーション固有の手順。`domain/` と `ports.py` のみに依存する。ユースケースは機能単位で 4 モジュールにまとめる（1 ファイル 1 ユースケースには割らない）。
+
+- `ports.py`: 外部 I/O の抽象。`BleTransportPort`（scan / connect / discover / read / write / subscribe）、`ProfileRepositoryPort`（プロファイルの取得）を `typing.Protocol` で定義する。
+- `device.py` / `diagnostics.py` / `settings.py` / `ota.py`: 各機能のユースケース。ポート越しに I/O を要求し、結果を presenter が扱える形で返す。
+
+### adapters/
+
+ユースケースと外界の変換。`application/` と `domain/` に依存してよいが、`ui/` は知らない。
+
+- `codec.py`: プロファイル定義を走査し、characteristic ごとに `domain/value_types.py` を適用してバイト列と値を相互変換する。OTA Control の opcode と OTA Status 構造体のフレーミングもここ。
+- `yaml_profile_repository.py`: YAML ファイルを読み、検証して `domain` のプロファイルモデルを構築する。`ProfileRepositoryPort` の実装。
+- `bleak_transport.py`: `BleTransportPort` の bleak 実装。ここだけが `bleak` を import する。
+- `presenters/`: ユースケースの出力を GUI 向けに整形する ViewModel。Qt は import しない。GUI と CLI の両方がこれを介する。
+
+### infrastructure/ と ui/
+
+最も外側。フレームワークと配線。
+
+- `infrastructure/container.py`: すべての依存を組み立てる。ポートに具体アダプタを結線し、ユースケースと presenter を生成する。
+- `infrastructure/resources.py`: `importlib.resources` 経由で同梱プロファイル（`resources/profiles/`）にアクセスする。パッケージデータとして配置しているため .dmg / .msi にそのまま含まれる。
+- `ui/gui/`: PySide6 + `qasync`。ビューは presenter にバインドするだけで、ユースケースを直接呼ばない。
+- `ui/cli/main.py`: 同じユースケースを叩く薄い CLI。Qt を必要とせず、実機スモークを回せる。
+- `__main__.py`: composition root。`container` を構築し、UI を起動するだけ。
+
+## 強制する境界
+
+守るべき依存規則はただ 1 つ、**内側のリングは外側を import しない**である。とりわけ `domain/` と `application/` は `bleak` も `PySide6` も import してはならない。これにより純コアは実機もディスプレイも無しでテストできる。
+
+この規則は `scripts/check_architecture.py`（純 stdlib、`ast` で import を静的解析）が検査し、CI で実行する。XIAO firmware リポジトリの `check_architecture.sh` に相当する。違反はビルドを失敗させる。
+
+off-the-shelf の `import-linter` が本来の第一候補だが、その解析コア `grimp` 3.x が Rust 実装で Python 3.14 の wheel をまだ提供しておらず、ローカルにも CI にも入らないため自前スクリプトにした。3.14 の wheel が揃ったら `import-linter` へ寄せてよい。
+
+## テスト戦略
+
+| 層 | 方法 |
+| --- | --- |
+| `domain/` | ユニットテスト。純粋関数と状態機械の網羅。 |
+| `application/` | フェイクのポート実装を注入してユースケースを検証する。 |
+| `adapters/codec.py`, `yaml_profile_repository.py` | ユニットテスト。既知のバイト列 ↔ 値、既知の YAML ↔ モデル。 |
+| `adapters/bleak_transport.py` | 実機・手動。 |
+| `ui/` | 手動。 |
+
+`tests/` は `src/` の層構成をミラーする。
