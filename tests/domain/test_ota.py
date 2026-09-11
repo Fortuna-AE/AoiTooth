@@ -6,6 +6,7 @@ from ble_diag_console.domain.ota import (
     OtaState,
     build_abort_command,
     build_start_command,
+    decode_status,
     is_terminal,
     plan_chunks,
 )
@@ -48,3 +49,18 @@ def test_progress_fraction():
     assert OtaProgress(OtaState.IN_PROGRESS, 512, None).fraction is None
     assert OtaProgress(OtaState.SUCCESS, 9000, 2048).fraction == 1.0
     assert OtaProgress(OtaState.SUCCESS, 1, 1).done
+
+
+def test_decode_status():
+    assert decode_status(b"\x01\x10\x00\x00\x00") == (OtaState.IN_PROGRESS, 16)
+    assert decode_status(b"\x02\x00\x01\x00\x00") == (OtaState.SUCCESS, 256)
+
+
+def test_decode_status_rejects_wrong_length():
+    with pytest.raises(OtaError):
+        decode_status(b"\x01\x10\x00\x00")
+
+
+def test_decode_status_rejects_unknown_state():
+    with pytest.raises(OtaError):
+        decode_status(b"\x09\x00\x00\x00\x00")

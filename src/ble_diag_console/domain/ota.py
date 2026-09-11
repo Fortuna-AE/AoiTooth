@@ -61,6 +61,18 @@ def build_abort_command() -> bytes:
     return bytes([OTA_OP_ABORT])
 
 
+def decode_status(data: bytes) -> tuple[OtaState, int]:
+    """Parse the OTA Status characteristic: ``[state:1][bytes_written:4]``."""
+    if len(data) != 5:
+        raise OtaError(f"OTA status frame must be 5 bytes, got {len(data)}")
+    try:
+        state = OtaState(data[0])
+    except ValueError:
+        raise OtaError(f"unknown OTA state byte: {data[0]}") from None
+    bytes_written = int.from_bytes(data[1:5], "little")
+    return state, bytes_written
+
+
 def plan_chunks(image_size: int, chunk_size: int) -> Iterator[tuple[int, int]]:
     """Yield ``(offset, length)`` pairs covering an image of ``image_size`` bytes."""
     if chunk_size <= 0:
