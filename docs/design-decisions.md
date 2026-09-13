@@ -39,7 +39,9 @@ XIAO ESP32 系ファームウェアと並行して開発する PC 用 BLE 診断
 
 ## 既知の制約
 
-- **ペアリング / ボンド管理**: macOS を含む多くの環境で、ボンドの列挙・削除はどの言語からもできない。ツールの「ペアリング」機能は「暗号化必須の characteristic に触る → OS が Just Works プロンプトを出す」に依存する設計とする。アプリ内に操作から独立した「ペアリング解除」は用意できない。
+- **ペアリング / ボンド管理**: macOS を含む多くの環境で、ボンドの列挙・削除はどの言語からもできない。アプリ内に操作から独立した「ペアリング解除」は用意できない。
+  - 当初「暗号化必須の characteristic に触る → OS が Just Works プロンプトを出す」設計を想定していたが、**macOS では成り立たないことを実機で確認した**（2026-09-14）。bleak の CoreBluetooth バックエンドの `pair()` docstring 曰く、macOS は明示的なペアリング API を持たず「暗号化必須の **Read** を試みたときに auto-pair する」仕様。現行プロファイルは Write にしか `_ENC` を付けていない（Read は全て平文、REQ-APP-008）ため、macOS からはペアリングを開始するきっかけが無く、暗号化必須 characteristic への Write は常に ATT `0x0F Insufficient Encryption` で失敗する。ボンド情報を消しても症状は変わらず、失敗後のリトライでも回避できないことを確認済み。
+  - **恒久対応（未着手・firmware 側）**: 専用の「セキュリティ probe」characteristic を `BLE_GATT_CHR_F_READ_ENC` 付きで新設し（加算的変更）、接続直後にそれを Read してから他の暗号化必須操作を行う設計にする。既存 characteristic の Read フラグを厳格化するのは破壊的変更になるため避ける。Windows 側でも同じ制約があるかは未確認。
 - **OTA スループット**: 現行プロファイルの OTA Data は response 付き Write（約 200 B / 回、毎回往復）であり BLE 律速。転送に数十秒以上かかる。GUI には進捗バー、キャンセル、所要時間の目安を用意する。高速化（MTU 拡大、write-without-response + フロー制御）はファームウェア契約の変更を伴うため別途。
 
 ## 開発の進め方
