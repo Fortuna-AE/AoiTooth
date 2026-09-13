@@ -51,10 +51,7 @@ class _FieldRow:
         self._on_status = on_status
         self.apply_button: QPushButton | None = None
 
-        caption = name.replace("_", " ").upper() + (" 🔒" if vm.requires_encryption else "")
-        if vm.current_display is not None:
-            caption += f"\n現在: {vm.current_display}"
-        self.label_widget = QLabel(caption)
+        self.label_widget = QLabel(self._caption(vm))
         self.label_widget.setStyleSheet("color: #666666; font-size: 11px;")
 
         if vm.is_action:
@@ -80,6 +77,12 @@ class _FieldRow:
             self.control_widget = edit
             self.apply_button = QPushButton("Apply")
             self.apply_button.clicked.connect(lambda: self._apply_clicked(edit.text()))
+
+    def _caption(self, vm: SettingsFieldViewModel) -> str:
+        caption = self._name.replace("_", " ").upper() + (" 🔒" if vm.requires_encryption else "")
+        if vm.current_display is not None:
+            caption += f"\n現在: {vm.current_display}"
+        return caption
 
     def _apply_clicked(self, text: str) -> None:
         asyncio.ensure_future(self._apply(text))
@@ -118,6 +121,16 @@ class _FieldRow:
         except Exception as exc:
             self._on_status(f"{self._name} の書き込みに失敗しました: {exc}")
             return
+
+        # Refresh from the device rather than trusting the just-written value —
+        # otherwise a successful write looks like nothing happened, since the
+        # "現在:" caption would still show what was read back at bind time.
+        vm = await self._presenter.reload_field(self._name)
+        self.label_widget.setText(self._caption(vm))
+        if isinstance(self.control_widget, QComboBox) and vm.current_display in vm.enum_labels:
+            self.control_widget.setCurrentText(vm.current_display)
+        elif isinstance(self.control_widget, QLineEdit):
+            self.control_widget.setText(vm.edit_value or "")
         self._on_status(f"{self._name} を保存しました")
 
 

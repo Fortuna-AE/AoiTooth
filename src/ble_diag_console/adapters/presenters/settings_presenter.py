@@ -48,6 +48,11 @@ class SettingsPresenter:
     async def load_current_values(self) -> dict[str, SettingsFieldViewModel]:
         return {name: await self._load_one(name) for name in self._fields}
 
+    async def reload_field(self, name: str) -> SettingsFieldViewModel:
+        """Re-read one field — call after a successful write so the GUI can show
+        the new value instead of the one seen at bind time."""
+        return await self._load_one(name)
+
     async def write(self, name: str, value: object) -> None:
         """Encode ``value`` and write it. Pass ``None`` for an action field (e.g.
         factory reset) to write its fixed ``const``."""

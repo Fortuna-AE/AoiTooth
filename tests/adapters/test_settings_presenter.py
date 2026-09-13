@@ -119,6 +119,26 @@ def test_write_encodes_before_delegating_to_the_session(profile):
     assert transport.writes == [(uuid, b"\x01", True)]
 
 
+def test_reload_field_reflects_a_value_changed_by_write(profile):
+    """Regression: the GUI must show the new value after a successful write,
+    not the one seen at bind time — reload_field is how it gets that."""
+
+    class WritableTransport(FakeTransport):
+        async def write(self, uuid, data, *, response=True):
+            await super().write(uuid, data, response=response)
+            self._values[uuid] = bytes(data)
+
+    transport = WritableTransport({profile.characteristic("power_save_mode").uuid: b"\x00"})
+    presenter = SettingsPresenter(SettingsSession(transport, profile), profile)
+
+    before = asyncio.run(presenter.reload_field("power_save_mode"))
+    asyncio.run(presenter.write("power_save_mode", "enabled"))
+    after = asyncio.run(presenter.reload_field("power_save_mode"))
+
+    assert before.current_display == "disabled"
+    assert after.current_display == "enabled"
+
+
 def test_write_none_writes_an_actions_fixed_const(profile):
     presenter, transport = make_presenter(profile, {})
 
