@@ -6,10 +6,10 @@
 
 ## 現状（2026-09-14 時点）
 
-- ブランチ `feat/pure-core` に着手順 (1)「純コア」+ (2)「BLE 層」+ (3)「GUI: scan +
-  diagnostics」+ (4)「GUI: Settings」が入っている。**(3)以降はまだ push していない**
-  （(1)+(2) は `origin/feat/pure-core` へ push 済み、CI 結果は次の人が GitHub で確認する
-  こと。`main` への統合＝PRはまだ）。
+- ブランチ `feat/pure-core` に着手順 (1)〜(5)（純コア／BLE 層／GUI: Diagnostics・Settings・
+  OTA）が全て入っている。**(3)以降はまだ push していない**（(1)+(2) は
+  `origin/feat/pure-core` へ push 済み、CI 結果は次の人が GitHub で確認すること。
+  `main` への統合＝PRはまだ）。残るのは着手順(6) Briefcase パッケージングのみ。
 - **重大な発見（2026-09-14）**: Settings の Write（暗号化必須）が macOS で常に
   `ATT 0x0F Insufficient Encryption` で失敗する。実機で確認済み・ボンド情報を消しても
   再現・アプリ側リトライでも回避不可。原因は macOS 固有の CoreBluetooth の制約（後述）で、
@@ -19,7 +19,7 @@
   （① 未接続/スキャン画面、② 接続中/Diagnostics ダッシュボード、タブで Settings/OTA を切り替える
   1 ウィンドウ構成）。**初期版はグラフ無し、値の数値表示のみ**（`pyqtgraph` は後で追加）。
 - ローカルで緑: `ruff check .` / `ruff format --check .` /
-  `python scripts/check_architecture.py` / `pytest`（77 件）。
+  `python scripts/check_architecture.py` / `pytest`（96 件）。
   `python -m ble_diag_console` は GUI を起動する（プロファイル検証は起動前フックとして
   実行し、失敗時は非0で終了してウィンドウは開かない。検証ロジック自体は
   `tests/infrastructure/test_resources.py` に pytest として移した）。
@@ -30,13 +30,14 @@
   - GUI 層: `QT_QPA_PLATFORM=offscreen` で実際の `MainWindow`/`Container` を実機に対して
     駆動（scan → 接続 → Diagnostics 9 枚（8 種 + `ota_status`）のカードにライブ更新反映 →
     切断）まで一通り確認。`window.grab()` のスクリーンショットで表示も目視確認済み。
-  - **OTA の実データ転送（`OtaSession.run`）は実機未検証**（ユニットテストは FakeTransport で
-    通過済み）。稼働中ファームウェアを再起動させたくないため意図的に見送った。実施する場合は
-    firmware.bin を用意して `OtaSession` を実機に対して回す。OTA も Write に暗号化を要求する
-    ため、下記のペアリング問題が解消しない限りどのみち実機では失敗する見込み。
   - Settings 層: Read 側は 7 フィールド全て実機で正しくデコード（ドロップダウンのプリセレクト
     含む）。**Write 側は実機で全滅**（`Insufficient Encryption`）。原因調査の過程で
     「Write成功後も現在値表示が更新されない」バグを発見・修正済み（`reload_field`）。
+  - OTA 層: ユーザーが実機で GUI を操作し、ファイル選択 → Start OTA 押下まで到達することを
+    確認済み（クラッシュ無し）。Start 押下後の実データ転送（暗号化必須の Write）は下記の
+    ペアリング問題が解消するまで失敗する見込みで、`OtaSession.run` 自体の実機フル確認
+    （開始 → 転送 → SUCCESS）は保留中。ユニットテストは FakeTransport で全パス
+    （成功・キャンセル・書き込み失敗）通過済み。
 - CI（`.github/workflows/ci.yml`）は (1)+(2) の push 後に GitHub Actions 上で走っているはずだが、
   `gh` CLI が使えない環境だったため実行結果は未確認（次に見る人は GitHub 上で確認すること）。
   GUI 分（PySide6）はまだ push しておらず、CI 側で headless 実行できるかも未検証。
@@ -85,6 +86,13 @@ characteristic は除外）、`ui/gui/settings_view.py`（enum→ドロップダ
 write-only const→ボタン、それ以外→テキスト欄。行ごとに独立した Apply）。
 `docs/30-design/gui-layout.drawio.svg` に③ Settings のワイヤーフレームを追加。
 
+`ui/gui/ota_view.py`（ファイル選択・Start/Cancel・進捗バー・経過/推定残り時間）、
+`adapters/presenters/ota_presenter.py`（`OtaPresenter`: `OtaSession.run` を薄くラップし、
+進捗を `OtaProgressViewModel`（%・バイト数・経過/推定残り秒）に整形。`request_cancel()` で
+次のチャンク送信前のキャンセルチェックに反映）。`main_window.py` の OTA タブを実装に差し替え
+（プレースホルダーだった `_placeholder_tab` は用途が無くなったので削除）。
+`docs/30-design/gui-layout.drawio.svg` に④ OTA のワイヤーフレームを追加。
+
 ### 設計からの変更点（要確認事項ではなく、決定済み）
 
 `import-linter` を境界チェックに使う予定だったが、依存の `grimp` 3.x が Rust 実装で
@@ -95,22 +103,20 @@ stdlib のみの `scripts/check_architecture.py`（`ast` で import を解析）
 
 ## 次にやること
 
-1. **push する**（未承認・要確認）— 着手順(3)(4)分をコミット済みだが、`git push` は毎回
+1. **push する**（未承認・要確認）— 着手順(3)(4)(5)分をコミット済みだが、`git push` は毎回
    ユーザーの明示確認を取ってから行う運用にしている（過去に確認無しで push して指摘を受けた）。
    次にやるときはまずユーザーに確認すること。
-2. **着手順 (5): GUI OTA** — `OtaSession` を GUI から進捗バー付きで叩く。実装は進めてよいが、
-   実機での Write（暗号化必須）は下記のペアリング問題が解消するまで失敗する見込み。
-   FakeTransport でのユニットテストと、`discover()`／状態遷移など暗号化を伴わない部分の
-   実機確認までで一旦区切りにする。
-3. **【ブロック中・要 firmware 対応】暗号化必須 characteristic への Write が macOS で失敗する
+2. **【ブロック中・要 firmware 対応】暗号化必須 characteristic への Write が macOS で失敗する
    問題** — `docs/design-decisions.md` の「既知の制約」に詳細記載。firmware 側で
    `BLE_GATT_CHR_F_READ_ENC` 付きの「セキュリティ probe」characteristic を新設し、接続直後に
    一度 Read してから暗号化必須の操作を行う設計にする必要がある。ユーザー判断で一旦保留中
    （2026-09-14）。firmware リポジトリ側のセッションで対応することになったら、こちらの
    Settings/OTA の実機確認（Write 側）を再開する。
-4. **OTA の実データ転送の実機フル確認**（3 が解消してから）: firmware.bin を用意して
+3. **OTA の実データ転送の実機フル確認**（2 が解消してから）: firmware.bin を用意して
    `OtaSession.run` を実機に対して回す（開始 → 転送 → SUCCESS の確認）。
-5. **firmware 側の宿題（このリポジトリの外、3 とは別件）**: 機械可読 GATT プロファイルを
+4. **着手順 (6): Briefcase パッケージング** — [docs/packaging.md](packaging.md) を参照。
+   .dmg / .msi 生成、署名・notarize。GUI 一式（着手順(3)〜(5)）が揃ったので着手可能。
+5. **firmware 側の宿題（このリポジトリの外、2 とは別件）**: 機械可読 GATT プロファイルを
    firmware リポジトリに追加し、`vX.Y.Z` ごとにリリース成果物へ添付する運用にする。できたら
    `resources/profiles/xiao-esp32c3.yml` の手書きをそれに置き換える（vendor する）。
 

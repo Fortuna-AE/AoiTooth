@@ -1,13 +1,11 @@
 """Main window: connection bar + tab switcher.
 
-Diagnostics and Settings are live; OTA is still a disabled placeholder
-(着手順 (5)). Binds to presenters only — never touches a use case or port
-directly.
+Diagnostics, Settings and OTA are all live now. Binds to presenters only —
+never touches a use case or port directly.
 """
 
 import asyncio
 
-from PySide6.QtCore import Qt
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QComboBox,
@@ -23,6 +21,7 @@ from PySide6.QtWidgets import (
 from ...adapters.presenters.device_presenter import DeviceViewModel
 from ...infrastructure.container import Container
 from .diagnostics_view import DiagnosticsView
+from .ota_view import OtaView
 from .settings_view import SettingsView
 
 _DISCONNECTED_STYLE = "color: #999999;"
@@ -65,12 +64,13 @@ class MainWindow(QMainWindow):
         self._diagnostics_view = DiagnosticsView()
         self._settings_view = SettingsView()
         self._settings_view.set_status_callback(self.statusBar().showMessage)
+        self._ota_view = OtaView()
+        self._ota_view.set_status_callback(self.statusBar().showMessage)
 
         self._tabs = QTabWidget()
         self._tabs.addTab(self._diagnostics_view, "Diagnostics")
         self._tabs.addTab(self._settings_view, "Settings")
-        self._tabs.addTab(_placeholder_tab("OTA は着手順 (5) で実装予定"), "OTA")
-        self._tabs.setTabEnabled(2, False)
+        self._tabs.addTab(self._ota_view, "OTA")
 
         central = QWidget()
         layout = QVBoxLayout(central)
@@ -124,11 +124,14 @@ class MainWindow(QMainWindow):
         await self._diagnostics_view.bind(diagnostics_presenter)
         settings_presenter = self._container.new_settings_presenter()
         await self._settings_view.bind(settings_presenter)
+        ota_presenter = self._container.new_ota_presenter()
+        await self._ota_view.bind(ota_presenter)
 
     async def _disconnect(self) -> None:
         self._disconnect_button.setEnabled(False)
         await self._diagnostics_view.unbind()
         await self._settings_view.unbind()
+        await self._ota_view.unbind()
         await self._container.device_presenter.disconnect()
 
         self._status_label.setText("○ 未接続")
@@ -141,13 +144,3 @@ class MainWindow(QMainWindow):
     def closeEvent(self, event: QCloseEvent) -> None:  # Qt override, not snake_case
         asyncio.ensure_future(self._container.device_presenter.disconnect())
         super().closeEvent(event)
-
-
-def _placeholder_tab(text: str) -> QWidget:
-    widget = QWidget()
-    label = QLabel(text)
-    label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-    label.setStyleSheet("color: #999999;")
-    layout = QVBoxLayout(widget)
-    layout.addWidget(label)
-    return widget
