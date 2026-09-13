@@ -23,15 +23,22 @@ ruff format --check .
 python scripts/check_architecture.py   # アーキテクチャ境界の検査
 pytest
 python -m ble_diag_console             # 同梱プロファイルの検証スモーク
+python -m ble_diag_console.ui.gui.app  # GUI 起動（実機接続して使う）
 ```
 
 Python 3.14 以上が必要。
 
 ## 状態
 
-着手順 (1)「純コア」+ (2)「BLE 層」まで実装済み: `domain/`（プロファイルモデル・値型・OTA 規則）、
-`adapters/`（YAML プロファイルリポジトリ・codec・`bleak_transport.py`）、
-`application/ota.py`（OTA オーケストレーション）、境界検査、CI。GUI は未実装。
+着手順 (1)「純コア」+ (2)「BLE 層」+ (3)「GUI: scan + diagnostics」まで実装済み:
+`domain/`（プロファイルモデル・値型・OTA 規則）、`adapters/`（YAML プロファイルリポジトリ・
+codec・`bleak_transport.py`・`presenters/`）、`application/`（device・diagnostics・ota の
+ユースケース）、`ui/gui/`（PySide6 + `qasync`。接続バー + タブ切り替えの 1 ウィンドウ、
+Diagnostics タブは read-only な characteristic をサービス横断でカード表示、値は Notify で
+ライブ更新。グラフ表示は無し、数値表示のみ）、境界検査、CI。Settings / OTA タブはまだ
+プレースホルダー。
 
-`adapters/bleak_transport.py` は実機・手動確認のみで CI には含まれない（`docs/architecture.md`
-のテスト戦略を参照）。実機で `scan → connect → discover → read → notify` を確認済み。
+`adapters/bleak_transport.py` と `ui/` は実機・手動確認のみで CI には含まれない
+（`docs/architecture.md` のテスト戦略を参照）。実機で `scan → connect → discover → read →
+notify` に加え、GUI の `MainWindow` を実機に対して駆動する一連の流れ（scan → 接続 →
+ダッシュボード反映 → 切断）も確認済み。

@@ -1,0 +1,98 @@
+# 引き継ぎ
+
+新しいセッション・別の担当者がここから続けるための現状記録。設計の根拠は
+[docs/design-decisions.md](design-decisions.md)、構成は
+[docs/architecture.md](architecture.md) を参照。ここには「今どこまでで、次に何をするか」だけを置く。
+
+## 現状（2026-09-13 時点）
+
+- ブランチ `feat/pure-core` に着手順 (1)「純コア」+ (2)「BLE 層」+ (3)「GUI: scan +
+  diagnostics」が入っている。**GUI 分はまだ push していない**（(1)+(2) の時点までは
+  `origin/feat/pure-core` へ push 済み、`main` への統合＝PRはまだ）。
+- GUI のワイヤーフレーム `docs/30-design/gui-layout.drawio.svg` の方向性で実装済み
+  （① 未接続/スキャン画面、② 接続中/Diagnostics ダッシュボード、タブで Settings/OTA を切り替える
+  1 ウィンドウ構成）。**初期版はグラフ無し、値の数値表示のみ**（`pyqtgraph` は後で追加）。
+- ローカルで緑: `ruff check .` / `ruff format --check .` /
+  `python scripts/check_architecture.py` / `pytest`（74 件）/
+  `python -m ble_diag_console`（同梱プロファイルの検証スモーク）。
+- 実機（`XIAO-BLE-7EE1EA`）で確認済み:
+  - BLE 層: 接続、`discover()` とプロファイルの突合（3 service / 18 characteristic、過不足無し）、
+    diagnostics 8 種・settings 6 種の Read が全て正しくデコード、`temperature` の Notify
+    購読・受信・解除。
+  - GUI 層: `QT_QPA_PLATFORM=offscreen` で実際の `MainWindow`/`Container` を実機に対して
+    駆動（scan → 接続 → Diagnostics 9 枚（8 種 + `ota_status`）のカードにライブ更新反映 →
+    切断）まで一通り確認。`window.grab()` のスクリーンショットで表示も目視確認済み。
+  - **OTA の実データ転送（`OtaSession.run`）は実機未検証**（ユニットテストは FakeTransport で
+    通過済み）。稼働中ファームウェアを再起動させたくないため意図的に見送った。実施する場合は
+    firmware.bin を用意して `OtaSession` を実機に対して回す。
+- CI（`.github/workflows/ci.yml`）は (1)+(2) の push 後に GitHub Actions 上で走っているはずだが、
+  `gh` CLI が使えない環境だったため実行結果は未確認（次に見る人は GitHub 上で確認すること）。
+  GUI 分（PySide6）はまだ push しておらず、CI 側で headless 実行できるかも未検証。
+
+### 実装済み
+
+`domain/`（プロファイルモデル・値型・UUID正規化・OTA純ロジック。`decode_status` 追加で
+`build_start_command` / `build_abort_command` と対になるフレーミング一式が揃った）、
+`application/ports.py`（`ProfileRepositoryPort` に加え `BleTransportPort` と
+`DiscoveredDevice` / `DiscoveredService` / `DiscoveredCharacteristic`）、`application/ota.py`
+（`OtaSession`: 進捗コールバック付き OTA オーケストレーション、firmware リポジトリの
+`scripts/ble_ota.py` を移植）、`adapters/`（`yaml_profile_repository.py` / `codec.py` /
+`bleak_transport.py` — `BleTransportPort` の bleak 実装、bleak を import する唯一のモジュール）、
+`infrastructure/resources.py`、同梱プロファイル `resources/profiles/xiao-esp32c3.yml`
+（firmware リポジトリの `docs/bsw/90-reference/ble-gatt-uuids.md` から手書き、3 service /
+18 characteristic。実機の GATT テーブルと一致することを確認済み）、
+境界チェック `scripts/check_architecture.py`。
+
+`pyproject.toml` の依存に `bleak>=0.22`、`PySide6>=6.7`、`qasync>=0.27` を追加
+（動作確認は bleak 3.0.2 / PySide6 6.11.2。3.14 は `cp310-abi3` wheel で両方問題なく入る）。
+
+GUI 一式: `application/device.py`（`DeviceSession`: scan/connect/disconnect/discover）、
+`application/diagnostics.py`（`DiagnosticsSession`: characteristic 名で read/subscribe、
+UUID 解決とバイト列の受け渡しのみ）、`adapters/presenters/`（`device_presenter.py` /
+`diagnostics_presenter.py` — Qt 非依存の ViewModel。Diagnostics の対象は
+「read かつ write ではない characteristic」をサービス横断で機械的に抽出しており、
+プロファイル固有の名前をハードコードしていない）、`infrastructure/container.py`
+（DI 配線、`BleakTransport` を 1 個だけ保持して使い回す）、`ui/gui/`（`app.py` の
+qasync ブートストラップ、`main_window.py` の接続バー+タブ、`diagnostics_view.py` の
+カードグリッド）。`codec.py` の `DecodedValue.__str__` に struct 型（dict）の整形を追加
+（`{'state': 0, ...}` ではなく `state=0, bytes_written=0`）。
+
+`python -m ble_diag_console` は**まだ**プロファイル検証スモークのまま
+（GUI 起動には配線していない）。GUI は `python -m ble_diag_console.ui.gui.app` で起動する。
+これを composition root（`__main__.py` / `ble-diag-console` コマンド）の既定挙動にするかは
+未決定 — 下記「まだ決めていないこと」参照。
+
+### 設計からの変更点（要確認事項ではなく、決定済み）
+
+`import-linter` を境界チェックに使う予定だったが、依存の `grimp` 3.x が Rust 実装で
+Python 3.14 の wheel を提供しておらず、ローカル・CI どちらにも入らなかった。代わりに
+stdlib のみの `scripts/check_architecture.py`（`ast` で import を解析）に切り替えた。
+違反を仕込んで検出できることも確認済み。3.14 の wheel が出たら import-linter へ寄せてよい
+（[docs/architecture.md](architecture.md) に理由を記載済み）。
+
+## 次にやること
+
+1. **push する**（未承認・要確認）— GUI 分（着手順(3)）をコミット済みだが、
+   `git push` は毎回ユーザーの明示確認を取ってから行う運用にしている（過去に確認無しで
+   push して指摘を受けた）。次にやるときはまずユーザーに確認すること。
+2. **着手順 (4): GUI Settings** — write + ペアリング処理。現在タブはグレーアウトの
+   プレースホルダーのみ。
+3. **着手順 (5): GUI OTA** — `OtaSession` を GUI から進捗バー付きで叩く。
+4. **OTA の実機フル確認**（任意・優先度低）: firmware.bin を用意して `OtaSession.run` を
+   実機に対して回す（開始 → 転送 → SUCCESS の確認）。
+5. **firmware 側の宿題（このリポジトリの外）**: 機械可読 GATT プロファイルを firmware
+   リポジトリに追加し、`vX.Y.Z` ごとにリリース成果物へ添付する運用にする。できたら
+   `resources/profiles/xiao-esp32c3.yml` の手書きをそれに置き換える（vendor する）。
+
+## まだ決めていないこと
+
+- `python -m ble_diag_console` / `ble-diag-console` コマンドを実際に GUI 起動へ切り替えるか。
+  切り替える場合、CI の "Profile smoke" ステップ（headless の GitHub Actions ランナー）を
+  どうするか（`QT_QPA_PLATFORM=offscreen` で GUI 自体をスモークする／プロファイル検証は
+  別の軽量チェックに切り出す、等）を合わせて決める必要がある。
+- CI で PySide6 の GUI コードが import・起動できるか（ubuntu-latest に足りないシステム
+  ライブラリが無いか）は未検証。GUI 分を push する前に一度確認したい。
+- firmware リポジトリの `docs/action-items.md` に、この PC ツールの構想を記録するかどうか。
+- `ble-diag-console` 側で firmware と同じコミットメッセージ規約
+  （`:: type(scope) 概要 ::`）を採用するかどうか。今回のコミットは Conventional Commits
+  風（`feat(core) ...`）で行った。

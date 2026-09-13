@@ -36,6 +36,7 @@ class TestDecode:
     def test_struct_value(self, codec):
         decoded = codec.decode("ota_status", b"\x01\x10\x00\x00\x00")
         assert decoded.value == {"state": 1, "bytes_written": 16}
+        assert str(decoded) == "state=1, bytes_written=16"
 
 
 class TestEncode:

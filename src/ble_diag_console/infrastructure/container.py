@@ -1,0 +1,38 @@
+"""Composition root wiring: builds the concrete adapters and use cases that
+``ui/`` binds presenters to. Nothing inward of here imports this module.
+
+Holds one :class:`~ble_diag_console.adapters.bleak_transport.BleakTransport` for
+the app's lifetime, matching that class's "one instance per device session"
+contract: reused across scan/connect/disconnect, one connection at a time.
+"""
+
+from ..adapters.bleak_transport import BleakTransport
+from ..adapters.presenters.device_presenter import DevicePresenter
+from ..adapters.presenters.diagnostics_presenter import DiagnosticsPresenter
+from ..application.device import DeviceSession
+from ..application.diagnostics import DiagnosticsSession
+from ..domain.profile import Profile
+from .resources import bundled_profile_repository
+
+
+class Container:
+    def __init__(self, profile_name: str = "xiao-esp32c3") -> None:
+        self.profile_name = profile_name
+        self._profile_repository = bundled_profile_repository()
+
+        self.transport = BleakTransport()
+        self.device_session = DeviceSession(self.transport)
+        self.device_presenter = DevicePresenter(self.device_session)
+
+    @property
+    def profile(self) -> Profile:
+        return self._profile_repository.get(self.profile_name)
+
+    def new_diagnostics_presenter(self) -> DiagnosticsPresenter:
+        """Build a diagnostics presenter for the current connection.
+
+        Call after :attr:`device_presenter` reports a connected device; a fresh
+        presenter is expected per connection.
+        """
+        diagnostics_session = DiagnosticsSession(self.transport, self.profile)
+        return DiagnosticsPresenter(diagnostics_session, self.profile)

@@ -32,6 +32,8 @@ class DecodedValue:
             text = f"{value:.2f}"
         elif isinstance(value, (bytes, bytearray)):
             text = value.hex(" ")
+        elif isinstance(value, dict):
+            text = ", ".join(f"{key}={val}" for key, val in value.items())
         else:
             text = str(value)
         return f"{text} {self.unit}" if self.unit else text
