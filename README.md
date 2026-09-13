@@ -22,8 +22,7 @@ ruff check .
 ruff format --check .
 python scripts/check_architecture.py   # アーキテクチャ境界の検査
 pytest
-python -m ble_diag_console             # 同梱プロファイルの検証スモーク
-python -m ble_diag_console.ui.gui.app  # GUI 起動（実機接続して使う）
+python -m ble_diag_console             # GUI 起動（実機接続して使う）
 ```
 
 Python 3.14 以上が必要。
@@ -41,4 +40,5 @@ Diagnostics タブは read-only な characteristic をサービス横断でカ�
 `adapters/bleak_transport.py` と `ui/` は実機・手動確認のみで CI には含まれない
 （`docs/architecture.md` のテスト戦略を参照）。実機で `scan → connect → discover → read →
 notify` に加え、GUI の `MainWindow` を実機に対して駆動する一連の流れ（scan → 接続 →
-ダッシュボード反映 → 切断）も確認済み。
+ダッシュボード反映 → 切断）も確認済み。同梱プロファイルの検証は `pytest`
+（`tests/infrastructure/test_resources.py`）に含まれる。

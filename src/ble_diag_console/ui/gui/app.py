@@ -1,8 +1,8 @@
 """qasync bootstrap: one asyncio+Qt event loop, no thread hops between them.
 
-Not wired into ``__main__.py`` yet — ``python -m ble_diag_console`` still runs
-the profile-validation smoke check so CI stays headless. Launch this directly
-for real-hardware/manual runs::
+``python -m ble_diag_console`` is the normal way to launch this (composition
+root: ``__main__.py``). Run this module directly for a default-wired instance
+without going through the profile pre-flight check there::
 
     python -m ble_diag_console.ui.gui.app
 """
@@ -17,13 +17,12 @@ from ...infrastructure.container import Container
 from .main_window import MainWindow
 
 
-def main() -> int:
+def main(container: Container | None = None) -> int:
     app = QApplication(sys.argv)
     event_loop = qasync.QEventLoop(app)
     asyncio.set_event_loop(event_loop)
 
-    container = Container()
-    window = MainWindow(container)
+    window = MainWindow(container or Container())
     window.show()
 
     with event_loop:

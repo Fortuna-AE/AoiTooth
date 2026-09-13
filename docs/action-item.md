@@ -13,8 +13,10 @@
   （① 未接続/スキャン画面、② 接続中/Diagnostics ダッシュボード、タブで Settings/OTA を切り替える
   1 ウィンドウ構成）。**初期版はグラフ無し、値の数値表示のみ**（`pyqtgraph` は後で追加）。
 - ローカルで緑: `ruff check .` / `ruff format --check .` /
-  `python scripts/check_architecture.py` / `pytest`（74 件）/
-  `python -m ble_diag_console`（同梱プロファイルの検証スモーク）。
+  `python scripts/check_architecture.py` / `pytest`（77 件）。
+  `python -m ble_diag_console` は GUI を起動する（プロファイル検証は起動前フックとして
+  実行し、失敗時は非0で終了してウィンドウは開かない。検証ロジック自体は
+  `tests/infrastructure/test_resources.py` に pytest として移した）。
 - 実機（`XIAO-BLE-7EE1EA`）で確認済み:
   - BLE 層: 接続、`discover()` とプロファイルの突合（3 service / 18 characteristic、過不足無し）、
     diagnostics 8 種・settings 6 種の Read が全て正しくデコード、`temperature` の Notify
@@ -57,10 +59,13 @@ qasync ブートストラップ、`main_window.py` の接続バー+タブ、`dia
 カードグリッド）。`codec.py` の `DecodedValue.__str__` に struct 型（dict）の整形を追加
 （`{'state': 0, ...}` ではなく `state=0, bytes_written=0`）。
 
-`python -m ble_diag_console` は**まだ**プロファイル検証スモークのまま
-（GUI 起動には配線していない）。GUI は `python -m ble_diag_console.ui.gui.app` で起動する。
-これを composition root（`__main__.py` / `ble-diag-console` コマンド）の既定挙動にするかは
-未決定 — 下記「まだ決めていないこと」参照。
+`__main__.py`（＝`python -m ble_diag_console` / `ble-diag-console` コマンド）を
+composition root として書き換え、GUI を起動するようにした。起動前に同梱プロファイルを
+検証し（`Container.profile`）、不正なら stderr にメッセージを出して非0で終了、ウィンドウは
+開かない（fail-fast の手動確認済み）。`ui/gui/app.py:main()` は `Container` を引数で受け取れる
+ようにし、`python -m ble_diag_console.ui.gui.app` でも既定配線のまま直接起動できる。
+CI の "Profile smoke" ステップは削除（プロファイル検証は pytest 側でカバー、CI は GUI を
+一切起動しない）。
 
 ### 設計からの変更点（要確認事項ではなく、決定済み）
 
@@ -86,12 +91,12 @@ stdlib のみの `scripts/check_architecture.py`（`ast` で import を解析）
 
 ## まだ決めていないこと
 
-- `python -m ble_diag_console` / `ble-diag-console` コマンドを実際に GUI 起動へ切り替えるか。
-  切り替える場合、CI の "Profile smoke" ステップ（headless の GitHub Actions ランナー）を
-  どうするか（`QT_QPA_PLATFORM=offscreen` で GUI 自体をスモークする／プロファイル検証は
-  別の軽量チェックに切り出す、等）を合わせて決める必要がある。
 - CI で PySide6 の GUI コードが import・起動できるか（ubuntu-latest に足りないシステム
-  ライブラリが無いか）は未検証。GUI 分を push する前に一度確認したい。
+  ライブラリが無いか）は未検証。CI の "Profile smoke" ステップは削除し、プロファイル検証は
+  `tests/infrastructure/test_resources.py` に pytest として移した（CI は今 GUI を一切
+  起動しようとしない＝現状は安全側）。GUI 分を push した後、Actions が緑になるか見ること。
+  緑にならなければ headless smoke（`QT_QPA_PLATFORM=offscreen` で `MainWindow` を構築するだけ）
+  を CI に足すかを検討する。
 - firmware リポジトリの `docs/action-items.md` に、この PC ツールの構想を記録するかどうか。
 - `ble-diag-console` 側で firmware と同じコミットメッセージ規約
   （`:: type(scope) 概要 ::`）を採用するかどうか。今回のコミットは Conventional Commits
