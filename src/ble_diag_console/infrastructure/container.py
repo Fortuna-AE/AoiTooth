@@ -9,8 +9,10 @@ contract: reused across scan/connect/disconnect, one connection at a time.
 from ..adapters.bleak_transport import BleakTransport
 from ..adapters.presenters.device_presenter import DevicePresenter
 from ..adapters.presenters.diagnostics_presenter import DiagnosticsPresenter
+from ..adapters.presenters.settings_presenter import SettingsPresenter
 from ..application.device import DeviceSession
 from ..application.diagnostics import DiagnosticsSession
+from ..application.settings import SettingsSession
 from ..domain.profile import Profile
 from .resources import bundled_profile_repository
 
@@ -36,3 +38,9 @@ class Container:
         """
         diagnostics_session = DiagnosticsSession(self.transport, self.profile)
         return DiagnosticsPresenter(diagnostics_session, self.profile)
+
+    def new_settings_presenter(self) -> SettingsPresenter:
+        """Build a settings presenter for the current connection. Same lifecycle
+        as :meth:`new_diagnostics_presenter`."""
+        settings_session = SettingsSession(self.transport, self.profile)
+        return SettingsPresenter(settings_session, self.profile)

@@ -1,7 +1,7 @@
 """Main window: connection bar + tab switcher.
 
-Diagnostics is the only live tab for now; Settings/OTA are disabled placeholders
-(着手順 (4)/(5)). Binds to presenters only — never touches a use case or port
+Diagnostics and Settings are live; OTA is still a disabled placeholder
+(着手順 (5)). Binds to presenters only — never touches a use case or port
 directly.
 """
 
@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 from ...adapters.presenters.device_presenter import DeviceViewModel
 from ...infrastructure.container import Container
 from .diagnostics_view import DiagnosticsView
+from .settings_view import SettingsView
 
 _DISCONNECTED_STYLE = "color: #999999;"
 _CONNECTED_STYLE = "color: #2e7d32; font-weight: bold;"
@@ -62,12 +63,13 @@ class MainWindow(QMainWindow):
         top_bar.addWidget(self._disconnect_button)
 
         self._diagnostics_view = DiagnosticsView()
+        self._settings_view = SettingsView()
+        self._settings_view.set_status_callback(self.statusBar().showMessage)
 
         self._tabs = QTabWidget()
         self._tabs.addTab(self._diagnostics_view, "Diagnostics")
-        self._tabs.addTab(_placeholder_tab("Settings は着手順 (4) で実装予定"), "Settings")
+        self._tabs.addTab(self._settings_view, "Settings")
         self._tabs.addTab(_placeholder_tab("OTA は着手順 (5) で実装予定"), "OTA")
-        self._tabs.setTabEnabled(1, False)
         self._tabs.setTabEnabled(2, False)
 
         central = QWidget()
@@ -118,12 +120,15 @@ class MainWindow(QMainWindow):
         self._disconnect_button.setEnabled(True)
         self.statusBar().showMessage("接続しました")
 
-        presenter = self._container.new_diagnostics_presenter()
-        await self._diagnostics_view.bind(presenter)
+        diagnostics_presenter = self._container.new_diagnostics_presenter()
+        await self._diagnostics_view.bind(diagnostics_presenter)
+        settings_presenter = self._container.new_settings_presenter()
+        await self._settings_view.bind(settings_presenter)
 
     async def _disconnect(self) -> None:
         self._disconnect_button.setEnabled(False)
         await self._diagnostics_view.unbind()
+        await self._settings_view.unbind()
         await self._container.device_presenter.disconnect()
 
         self._status_label.setText("○ 未接続")
