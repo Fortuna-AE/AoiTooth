@@ -43,9 +43,11 @@ def make_presenter(profile, values_by_name: dict[str, bytes]):
 def test_field_names_is_read_only_telemetry_regardless_of_service(profile):
     presenter, _ = make_presenter(profile, {})
 
-    # 8 diagnostics characteristics + ota_status (read+notify, no write) — but not
-    # any settings characteristic (all read+write) or ota_control/ota_data (write-only).
+    # 8 diagnostics characteristics + ota_status (read+notify, no write) +
+    # security_probe (read-only, no write) — but not any settings characteristic
+    # (all read+write) or ota_control/ota_data (write-only).
     assert set(presenter.field_names) == {
+        "security_probe",
         "temperature",
         "reset_reason",
         "uptime",
@@ -106,7 +108,13 @@ def test_live_updates_route_decoded_values_by_name(profile):
 
 def test_stop_live_updates_unsubscribes_every_notifiable_field(profile):
     presenter, transport = make_presenter(profile, {})
-    expected_uuids = {profile.characteristic(name).uuid for name in presenter.field_names}
+    # security_probe is in field_names (read-only) but has no notify property,
+    # so it's never subscribed/unsubscribed — only genuinely notifiable fields are.
+    expected_uuids = {
+        profile.characteristic(name).uuid
+        for name in presenter.field_names
+        if profile.characteristic(name).notifiable
+    }
 
     asyncio.run(presenter.start_live_updates(lambda name, vm: None))
     asyncio.run(presenter.stop_live_updates())

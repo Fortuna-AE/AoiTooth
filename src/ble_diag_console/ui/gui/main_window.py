@@ -40,6 +40,9 @@ class MainWindow(QMainWindow):
         self._status_label = QLabel("○ 未接続")
         self._status_label.setStyleSheet(_DISCONNECTED_STYLE)
 
+        self._security_label = QLabel("")
+        self._security_label.setStyleSheet("color: #666666;")
+
         self._device_combo = QComboBox()
         self._device_combo.setPlaceholderText("デバイスを選択...")
         self._device_combo.setEnabled(False)
@@ -56,6 +59,7 @@ class MainWindow(QMainWindow):
 
         top_bar = QHBoxLayout()
         top_bar.addWidget(self._status_label)
+        top_bar.addWidget(self._security_label)
         top_bar.addWidget(self._device_combo, 1)
         top_bar.addWidget(self._scan_button)
         top_bar.addWidget(self._connect_button)
@@ -120,6 +124,14 @@ class MainWindow(QMainWindow):
         self._disconnect_button.setEnabled(True)
         self.statusBar().showMessage("接続しました")
 
+        # Touch the encrypted-read security probe (if the profile declares one)
+        # before anything else, so macOS's CoreBluetooth — which only
+        # auto-pairs on an encrypted Read, never a Write — establishes the
+        # encrypted link before Settings/OTA attempt an encrypted Write.
+        security_presenter = self._container.new_security_presenter()
+        security_vm = await security_presenter.warm_up()
+        self._security_label.setText(security_vm.display)
+
         diagnostics_presenter = self._container.new_diagnostics_presenter()
         await self._diagnostics_view.bind(diagnostics_presenter)
         settings_presenter = self._container.new_settings_presenter()
@@ -136,6 +148,7 @@ class MainWindow(QMainWindow):
 
         self._status_label.setText("○ 未接続")
         self._status_label.setStyleSheet(_DISCONNECTED_STYLE)
+        self._security_label.setText("")
         self._scan_button.setEnabled(True)
         self._device_combo.setEnabled(bool(self._devices))
         self._connect_button.setEnabled(bool(self._devices))

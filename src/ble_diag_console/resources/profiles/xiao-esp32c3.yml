@@ -78,6 +78,22 @@ services:
         sentinels:
           -128: {meaning: disconnected or read failed}  # INT8_MIN
 
+  - name: security
+    uuid: C6AF5B44-A663-4757-AE27-FF093C13D26F
+    characteristics:
+      - name: security_probe
+        uuid: 735BA3AC-44F7-4479-B242-DD545BE89E33
+        # Read-only, encryption required, value carries no meaning of its own.
+        # Exists so a central can proactively touch a Read+encryption
+        # attribute right after connecting: some BLE stacks (macOS
+        # CoreBluetooth in particular) only auto-pair on an encrypted Read,
+        # never on an encrypted Write, so without this the Settings/OTA
+        # services' Write-only encryption requirement is unreachable from
+        # those centrals. See docs/design-decisions.md "既知の制約".
+        properties: [read]
+        read_requirement: encryption
+        value: {type: uint8}
+
   - name: settings
     uuid: 6386F81E-914D-4E31-AA57-8103B26F99EA
     write_requirement: encryption  # applies to every writable characteristic below

@@ -14,7 +14,12 @@ def xiao():
 
 class TestBundledProfile:
     def test_services(self, xiao):
-        assert [service.name for service in xiao.services] == ["diagnostics", "settings", "ota"]
+        assert [service.name for service in xiao.services] == [
+            "diagnostics",
+            "security",
+            "settings",
+            "ota",
+        ]
 
     def test_diagnostics_characteristic_count(self, xiao):
         diagnostics = next(s for s in xiao.services if s.name == "diagnostics")

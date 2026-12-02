@@ -26,8 +26,8 @@ def test_xiao_esp32c3_profile_shape():
     profile = bundled_profile_repository().get("xiao-esp32c3")
     characteristic_count = sum(len(service.characteristics) for service in profile.services)
 
-    assert len(profile.services) == 3
-    assert characteristic_count == 18
+    assert len(profile.services) == 4
+    assert characteristic_count == 19
     assert profile.targets_firmware_contract == "0.8.0"
 
 

@@ -10,10 +10,12 @@ from ..adapters.bleak_transport import BleakTransport
 from ..adapters.presenters.device_presenter import DevicePresenter
 from ..adapters.presenters.diagnostics_presenter import DiagnosticsPresenter
 from ..adapters.presenters.ota_presenter import OtaPresenter
+from ..adapters.presenters.security_presenter import SecurityPresenter
 from ..adapters.presenters.settings_presenter import SettingsPresenter
 from ..application.device import DeviceSession
 from ..application.diagnostics import DiagnosticsSession
 from ..application.ota import OtaSession
+from ..application.security import SecuritySession
 from ..application.settings import SettingsSession
 from ..domain.profile import Profile
 from .resources import bundled_profile_repository
@@ -52,3 +54,8 @@ class Container:
         good for one upload attempt — call again to retry."""
         ota_session = OtaSession(self.transport, self.profile)
         return OtaPresenter(ota_session)
+
+    def new_security_presenter(self) -> SecurityPresenter:
+        """Build a security presenter for the current connection."""
+        security_session = SecuritySession(self.transport, self.profile)
+        return SecurityPresenter(security_session)
