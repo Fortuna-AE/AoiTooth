@@ -10,8 +10,8 @@
   OTA）が全て入っており、コミット `7bc7c32` まで `origin/feat/pure-core` へ push 済み。
   `main` への統合（PR）はまだ。残る着手順は (6) Briefcase パッケージングのみ。
 - **未 push のコミットがある**: macOS の暗号化 Write 問題に対する、アプリ側の security probe 対応
-  （下記「実装済み」の最後の項目）と、この文書を含むドキュメントの更新はコミット済みで未 push。
-  `.claude/skills/document-style/`（文書規約の skill）は未コミット。
+  （下記「実装済み」の最後の項目）、この文書を含むドキュメントの更新、
+  `.claude/skills/document-style/`（文書規約の skill）はコミット済みで未 push。
 - **重大な制約（2026-09-14 に発見）**: Settings・OTA の Write（暗号化必須）が macOS で常に
   `ATT 0x0F Insufficient Encryption` で失敗する。原因は macOS の CoreBluetooth の仕様で、
   解消には firmware 側の対応が必要。アプリ側の対応は実装したが、firmware 側の対応状況は
@@ -118,9 +118,9 @@ Python 3.14 の wheel を提供しておらず、ローカル・CI どちらに�
 
 ## 次に行うこと
 
-1. **push**（要確認）— security probe のアプリ側実装とドキュメント更新のコミットが未 push。
-   `git push` は毎回ユーザーの明示確認を取ってから行う運用にしている（過去に確認無しで push
-   して指摘を受けた）。document-style の skill は、どのブランチでコミットするかを検討中。
+1. **push**（要確認）— security probe のアプリ側実装、ドキュメント更新、document-style の
+   skill のコミットが未 push。`git push` は毎回ユーザーの明示確認を取ってから行う運用にしている
+   （過去に確認無しで push して指摘を受けた）。
 2. **【要 firmware 対応・状況未確認】`security_probe` の firmware 側実装の確認** — firmware
    リポジトリに、プロファイルと同じ UUID（service `C6AF5B44-...`、characteristic
    `735BA3AC-...`）で `BLE_GATT_CHR_F_READ_ENC` 付きの characteristic が実装されているかを
