@@ -1,8 +1,8 @@
 # アーキテクチャ
 
-`ble-diag-console` は、機械可読な GATT プロファイルを入力として動作する、デバイス非依存の BLE 診断・OTA クライアントである。プロファイルが唯一の特化要素であり、同梱する XIAO ESP32 系のプロファイルはその一例にすぎない。
+　`ble-diag-console` は、機械可読な GATT プロファイルを入力として動作する、デバイス非依存の BLE 診断・OTA クライアントである。プロファイルが唯一の特化要素であり、同梱する XIAO ESP32 系のプロファイルはその一例にすぎない。
 
-構成方針はクリーンアーキテクチャに従う。ソースコードの依存は常に内側（ドメイン）へ向き、内側のリングは外側のリング（フレームワーク・I/O）を一切知らない。
+　構成方針はクリーンアーキテクチャに従う。ソースコードの依存は常に内側（ドメイン）へ向き、内側のリングは外側のリング（フレームワーク・I/O）を一切知らない。
 
 ## リングとディレクトリの対応
 
@@ -23,75 +23,79 @@ ble-diag-console/
 │   ├── domain/
 │   │   ├── profile.py                 # Profile / Service / Characteristic / AccessRequirement
 │   │   ├── value_types.py             # 「signed 16bit・0.01℃ 単位」等の純粋な encode/decode
-│   │   ├── ota.py                     # OtaState の遷移（純粋）
+│   │   ├── uuids.py                   # UUID の正規化（128bit / 16bit）
+│   │   ├── ota.py                     # OtaState・進捗・OTA コマンドのフレーミング（純粋）
 │   │   └── errors.py
 │   ├── application/
 │   │   ├── ports.py                   # BleTransportPort / ProfileRepositoryPort（Protocol）
 │   │   ├── device.py                  # scan / connect / disconnect
 │   │   ├── diagnostics.py             # read / subscribe
 │   │   ├── settings.py                # write（暗号化要求のハンドリング）
-│   │   └── ota.py                     # 進捗コールバック付き OTA オーケストレーション
+│   │   ├── ota.py                     # 進捗コールバック付き OTA オーケストレーション
+│   │   └── security.py                # 接続直後の security probe の Read（暗号化の確立）
 │   ├── adapters/
 │   │   ├── codec.py                   # プロファイルを走査して value_types を適用する
 │   │   ├── yaml_profile_repository.py # YAML → domain モデル
 │   │   ├── bleak_transport.py         # BleTransportPort の実装
-│   │   └── presenters/               # diagnostics / settings / ota の ViewModel（Qt 非依存）
+│   │   └── presenters/               # device / diagnostics / settings / ota / security の ViewModel（Qt 非依存）
 │   ├── infrastructure/
 │   │   ├── container.py               # 依存の配線（DI）
 │   │   └── resources.py               # importlib.resources で同梱プロファイルを読む
 │   ├── ui/
 │   │   ├── gui/                       # app.py（qasync 起動）/ main_window / *_view
-│   │   └── cli/main.py               # 同じユースケースを叩く薄い CLI
+│   │   └── cli/main.py               # 同じユースケースを呼び出す薄い CLI（未実装）
 │   ├── resources/profiles/
 │   │   └── xiao-esp32c3.yml           # パッケージデータとして同梱
 │   └── __main__.py                    # composition root
-└── tests/{domain,application,adapters}/   # src をミラーする。transport / ui は手動確認
+└── tests/{domain,application,adapters,infrastructure}/   # src をミラーする。transport / ui は手動確認
 ```
 
 ## 各層の責務
 
 ### domain/
 
-製品・デバイスに依存しない純粋な規則のみ。I/O もフレームワークも import しない。
+　製品・デバイスに依存しない純粋な規則のみ。I/O もフレームワークも import しない。
 
 - `profile.py`: GATT プロファイルのドメインモデル。サービス、characteristic、値の形式、アクセス要件（暗号化要否）を表す。
 - `value_types.py`: 「signed 16bit・0.01℃ 単位」「unsigned 32bit・秒」「可変長文字列」といった値型ごとの `bytes ↔ 値` 変換。純粋関数。
-- `ota.py`: OTA の状態（IDLE / IN_PROGRESS / SUCCESS / ERROR）と、開始・中断・完了・失敗の遷移規則。バイト列のフレーミングは持たない。
+- `uuids.py`: UUID の正規化。128bit（ハイフン有無）と 16bit（`0x` 有無）を受け付け、小文字・ハイフン区切りの正規形を返す。
+- `ota.py`: OTA の状態（IDLE / IN_PROGRESS / SUCCESS / ERROR）と進捗、OTA Control の opcode（開始・中断）と OTA Status のフレーミング、チャンク分割。無線を使用せずにテストできる部分だけを持ち、転送ループ（書き込み・通知待ち）は `application/ota.py` が担う。
 - `errors.py`: ドメインレベルの例外型。
 
 ### application/
 
-アプリケーション固有の手順。`domain/` と `ports.py` のみに依存する。ユースケースは機能単位で 4 モジュールにまとめる（1 ファイル 1 ユースケースには割らない）。
+　アプリケーション固有の手順。`domain/` と `ports.py` のみに依存する。ユースケースは機能単位で 4 モジュールにまとめる（1 ファイル 1 ユースケースには割らない）。
 
 - `ports.py`: 外部 I/O の抽象。`BleTransportPort`（scan / connect / discover / read / write / subscribe）、`ProfileRepositoryPort`（プロファイルの取得）を `typing.Protocol` で定義する。
-- `device.py` / `diagnostics.py` / `settings.py` / `ota.py`: 各機能のユースケース。ポート越しに I/O を要求し、結果を presenter が扱える形で返す。
+- `device.py` / `diagnostics.py` / `settings.py` / `ota.py` / `security.py`: 各機能のユースケース。ポート越しに I/O を要求し、結果を presenter が扱える形で返す。
+- `security.py`: 接続直後に、プロファイルの `security_probe`（暗号化必須の Read を持つ characteristic）を Read する。macOS の CoreBluetooth は暗号化必須の Read でしか auto-pair しないため、この Read で暗号化を確立してから Settings・OTA の暗号化必須 Write に進む。プロファイルに probe が無ければ何もしない（背景は [docs/design-decisions.md](design-decisions.md) の「既知の制約」）。
 
 ### adapters/
 
-ユースケースと外界の変換。`application/` と `domain/` に依存してよいが、`ui/` は知らない。
+　ユースケースと外界の変換。`application/` と `domain/` に依存してよいが、`ui/` は知らない。
 
-- `codec.py`: プロファイル定義を走査し、characteristic ごとに `domain/value_types.py` を適用してバイト列と値を相互変換する。OTA Control の opcode と OTA Status 構造体のフレーミングもここ。
+- `codec.py`: プロファイル定義を走査し、characteristic ごとに `domain/value_types.py` を適用してバイト列と値を相互変換する。scale・sentinel・enum ラベル・const もここで適用する。
 - `yaml_profile_repository.py`: YAML ファイルを読み、検証して `domain` のプロファイルモデルを構築する。`ProfileRepositoryPort` の実装。
 - `bleak_transport.py`: `BleTransportPort` の bleak 実装。ここだけが `bleak` を import する。
-- `presenters/`: ユースケースの出力を GUI 向けに整形する ViewModel。Qt は import しない。GUI と CLI の両方がこれを介する。
+- `presenters/`: ユースケースの出力を GUI 向けに整形する ViewModel。Qt は import しない。GUI（と将来の CLI）はこれを介する。`security_presenter.py` は security probe の結果を接続バーの表示（確立 / 未確立 / 表示なし）に整形する。
 
 ### infrastructure/ と ui/
 
-最も外側。フレームワークと配線。
+　最も外側。フレームワークと配線。
 
 - `infrastructure/container.py`: すべての依存を組み立てる。ポートに具体アダプタを結線し、ユースケースと presenter を生成する。
 - `infrastructure/resources.py`: `importlib.resources` 経由で同梱プロファイル（`resources/profiles/`）にアクセスする。パッケージデータとして配置しているため .dmg / .msi にそのまま含まれる。
 - `ui/gui/`: PySide6 + `qasync`。ビューは presenter にバインドするだけで、ユースケースを直接呼ばない。
-- `ui/cli/main.py`: 同じユースケースを叩く薄い CLI。Qt を必要とせず、実機スモークを回せる。
+- `ui/cli/main.py`: 同じユースケースを呼び出す薄い CLI。Qt を必要とせず、実機スモークを実行できる。**未実装**（2026-12-02 時点）。
 - `__main__.py`: composition root。`container` を構築し、UI を起動するだけ。
 
 ## 強制する境界
 
-守るべき依存規則はただ 1 つ、**内側のリングは外側を import しない**である。とりわけ `domain/` と `application/` は `bleak` も `PySide6` も import してはならない。これにより純コアは実機もディスプレイも無しでテストできる。
+　守るべき依存規則はただ 1 つ、**内側のリングは外側を import しない**である。とりわけ `domain/` と `application/` は `bleak` も `PySide6` も import してはならない。これにより純コアは実機もディスプレイも無しでテストできる。
 
-この規則は `scripts/check_architecture.py`（純 stdlib、`ast` で import を静的解析）が検査し、CI で実行する。XIAO firmware リポジトリの `check_architecture.sh` に相当する。違反はビルドを失敗させる。
+　この規則は `scripts/check_architecture.py`（純 stdlib、`ast` で import を静的解析）が検査し、CI で実行する。XIAO firmware リポジトリの `check_architecture.sh` に相当する。違反はビルドを失敗させる。
 
-off-the-shelf の `import-linter` が本来の第一候補だが、その解析コア `grimp` 3.x が Rust 実装で Python 3.14 の wheel をまだ提供しておらず、ローカルにも CI にも入らないため自前スクリプトにした。3.14 の wheel が揃ったら `import-linter` へ寄せてよい。
+　検査に自前のスクリプトを使用するのは、既製の `import-linter` を導入できなかったためである。`import-linter` が本来の第一候補だが、その解析コア `grimp` 3.x は Rust 実装で、Python 3.14 の wheel をまだ提供していない。そのためローカルにも CI にもインストールできなかった。3.14 の wheel が揃った時点で `import-linter` へ移行してよい。
 
 ## テスト戦略
 
@@ -103,4 +107,4 @@ off-the-shelf の `import-linter` が本来の第一候補だが、その解析�
 | `adapters/bleak_transport.py` | 実機・手動。 |
 | `ui/` | 手動。 |
 
-`tests/` は `src/` の層構成をミラーする。
+　`tests/` は `src/` の層構成をミラーする。

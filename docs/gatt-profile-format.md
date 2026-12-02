@@ -1,6 +1,6 @@
 # GATT プロファイルの形式
 
-`ble-diag-console` はデバイス固有の知識を YAML の GATT プロファイル 1 ファイルに閉じ込める。パーサと検証は `src/ble_diag_console/adapters/yaml_profile_repository.py` のみが担う。
+　`ble-diag-console` はデバイス固有の知識を YAML の GATT プロファイル 1 ファイルに閉じ込める。パーサと検証は `src/ble_diag_console/adapters/yaml_profile_repository.py` のみが担う。
 
 ## トップレベル
 
@@ -41,7 +41,7 @@ services: [ ... ]                     # 必須。非空リスト
   read_requirement: none              # 任意。サービス既定を上書き
 ```
 
-`write_requirement` / `read_requirement` は、その操作が `properties` に無ければ強制的に `none` に落とす。
+　`write_requirement` / `read_requirement` は、その操作が `properties` に無ければ強制的に `none` に落とす。
 
 ## 値の型
 
@@ -63,6 +63,6 @@ services: [ ... ]                     # 必須。非空リスト
 - `byte_order` が `little` 以外
 - 未知の `property` / アクセス要件
 
-## codec が使う情報とそうでない情報
+## codec が使用する情報とそうでない情報
 
-`adapters/codec.py` は `type` / `scale` / `sentinels` / `enum` / `const` を使ってバイト列と値を相互変換する。`properties` / `write_requirement` / `read_requirement` / `unit` はアプリ・UI 層が使う（アクセス可否のゲート、表示）。
+　`adapters/codec.py` は `type` / `scale` / `sentinels` / `enum` / `const` を使用してバイト列と値を相互変換する。`properties` / `write_requirement` / `read_requirement` / `unit` はアプリ・UI 層が使用する（アクセス可否のゲート、表示）。

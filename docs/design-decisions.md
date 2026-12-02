@@ -1,6 +1,6 @@
 # 設計判断の記録
 
-XIAO ESP32 系ファームウェアと並行して開発する PC 用 BLE 診断ツールの、初期設計で確定した判断とその根拠をまとめる。
+　XIAO ESP32 系ファームウェアと並行して開発する PC 用 BLE 診断ツールの、初期設計で確定した判断とその根拠をまとめる。
 
 ## 位置づけ
 
@@ -40,13 +40,15 @@ XIAO ESP32 系ファームウェアと並行して開発する PC 用 BLE 診断
 ## 既知の制約
 
 - **ペアリング / ボンド管理**: macOS を含む多くの環境で、ボンドの列挙・削除はどの言語からもできない。アプリ内に操作から独立した「ペアリング解除」は用意できない。
-  - 当初「暗号化必須の characteristic に触る → OS が Just Works プロンプトを出す」設計を想定していたが、**macOS では成り立たないことを実機で確認した**（2026-09-14）。bleak の CoreBluetooth バックエンドの `pair()` docstring 曰く、macOS は明示的なペアリング API を持たず「暗号化必須の **Read** を試みたときに auto-pair する」仕様。現行プロファイルは Write にしか `_ENC` を付けていない（Read は全て平文、REQ-APP-008）ため、macOS からはペアリングを開始するきっかけが無く、暗号化必須 characteristic への Write は常に ATT `0x0F Insufficient Encryption` で失敗する。ボンド情報を消しても症状は変わらず、失敗後のリトライでも回避できないことを確認済み。
-  - **恒久対応（未着手・firmware 側）**: 専用の「セキュリティ probe」characteristic を `BLE_GATT_CHR_F_READ_ENC` 付きで新設し（加算的変更）、接続直後にそれを Read してから他の暗号化必須操作を行う設計にする。既存 characteristic の Read フラグを厳格化するのは破壊的変更になるため避ける。Windows 側でも同じ制約があるかは未確認。
+  - 当初「暗号化必須の characteristic に触る → OS が Just Works プロンプトを出す」設計を想定していたが、**macOS では成り立たないことを実機で確認した**（2026-09-14）。bleak の CoreBluetooth バックエンドの `pair()` の docstring によると、macOS は明示的なペアリング API を持たず「暗号化必須の **Read** を試みたときに auto-pair する」仕様。security probe 追加前のプロファイルは Write にしか `_ENC` を付けていなかった（Read は全て平文、REQ-APP-008）ため、macOS からはペアリングを開始するきっかけが無く、暗号化必須 characteristic への Write は常に `ATT 0x0F Insufficient Encryption` で失敗する。ボンド情報を消しても症状は変わらず、失敗後のリトライでも回避できないことを確認済み。
+  - **対応方針**: 暗号化必須の Read を持つ専用の「セキュリティ probe」characteristic を新設し（加算的変更）、アプリは接続直後にそれを Read してから他の暗号化必須操作を行う。既存 characteristic の Read フラグを厳格化すると破壊的変更になるため、新設を選んだ。
+  - **アプリ側（実装済み、2026-12-02 時点）**: 同梱プロファイルに `security` service と `security_probe` characteristic（`read_requirement: encryption`）を追加し、`SecuritySession.warm_up()` が接続直後、Diagnostics・Settings・OTA より先にこれを Read する。probe を持たないプロファイル・firmware に対しては何もせず、Read が失敗しても接続処理は継続する（接続バーに「未確立」と表示する）。
+  - **firmware 側（未確認）**: プロファイルと同じ UUID で `BLE_GATT_CHR_F_READ_ENC` 付きの characteristic を実装する必要がある。実装済みかどうかは、このリポジトリからは確認できない。macOS 実機で Write が通るかも未確認であり、Windows 側に同じ制約があるかも未確認。
 - **OTA スループット**: 現行プロファイルの OTA Data は response 付き Write（約 200 B / 回、毎回往復）であり BLE 律速。転送に数十秒以上かかる。GUI には進捗バー、キャンセル、所要時間の目安を用意する。高速化（MTU 拡大、write-without-response + フロー制御）はファームウェア契約の変更を伴うため別途。
 
 ## 開発の進め方
 
-各ステップは小さく区切り、コミットは都度確認する。
+　各ステップは小さく区切り、コミットは都度確認する。
 
 1. **純コア**: `pyproject.toml` + プロファイルスキーマ + `xiao-esp32c3.yml` + `domain/` + `adapters/codec.py` + テスト + 境界チェック（`scripts/check_architecture.py`）+ CI。BLE も GUI も無し、CI 緑まで。
 2. **BLE 層**: `adapters/bleak_transport.py` + `application/ota.py`（`ble_ota.py` 移植）。実機確認。
