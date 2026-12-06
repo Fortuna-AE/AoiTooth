@@ -631,7 +631,9 @@ const updHTML = n => `<span class="upd${isNotify(n) && !st.sub[n] ? ' stale' : '
 // Green value = arriving by Notify right now; the toggle shows the same state.
 const liveCls = n => isNotify(n) && st.sub[n] && !(n==='security_probe') ? ' live' : '';
 const togTitle = on => on ? 'Notify を受信中です。クリックで停止します' : 'Notify は停止中です。クリックで受信を再開します';
-const rctlHTML = (n, canRead, canNotify) => { const dis = st.phase==='connected' ? '' : ' disabled'; return (canRead || canNotify) ? `<div class="rctl">${canRead ? `<button data-act="read" data-name="${n}"${dis}>Read</button>` : ''}${canNotify ? `<button class="tog" data-act="notify" data-name="${n}" aria-pressed="${!!st.sub[n]}" title="${togTitle(st.sub[n])}"${dis}>Notify ${st.sub[n] ? 'ON' : 'OFF'}</button>` : ''}</div>` : ''; };
+// OTA reports its progress by Notify on ota_status, so that subscription is locked while OTA runs.
+const otaLocks = n => n==='ota_status' && otaActive();
+const rctlHTML = (n, canRead, canNotify) => { const dis = st.phase==='connected' ? '' : ' disabled'; const ndis = otaLocks(n) ? ' disabled' : dis; return (canRead || canNotify) ? `<div class="rctl">${canRead ? `<button data-act="read" data-name="${n}"${dis}>Read</button>` : ''}${canNotify ? `<button class="tog" data-act="notify" data-name="${n}" aria-pressed="${!!st.sub[n]}" title="${otaLocks(n) ? 'OTA の進捗を受信するため、OTA の間は停止できません' : togTitle(st.sub[n])}"${ndis}>Notify ${st.sub[n] ? 'ON' : 'OFF'}</button>` : ''}</div>` : ''; };
 // Raw bytes of a profiled characteristic as the device would send them (for DEBUG lines).
 function wireOf(n, d){
   const s = setting(n); if(s && s.kind!=='const') return encodeSetting(s, s.value);
@@ -1072,7 +1074,7 @@ async function readChar(n){
   if(viewing(ss)) updateDiag();
 }
 function toggleNotify(n){
-  const ss = V(); if(!ss || ss.phase!=='connected') return;
+  const ss = V(); if(!ss || ss.phase!=='connected' || otaLocks(n)) return;
   const x = ss.extras.find(e => e.id===n), label = x ? x.uuid : n;
   ss.sub[n] = !ss.sub[n]; rememberNotify(n, ss.sub[n]);
   ss.log(ss.sub[n] ? `subscribe(${label})` : `unsubscribe(${label})`);
@@ -1139,7 +1141,7 @@ async function otaReboot(ss){
   if(bm==='lost'){
     o.state = 'lost'; o.msg = '30 秒以内にデバイスが見つかりませんでした。電源を入れ直し、シリアルログで起動状態を確認してください';
     setStep(ss, 2, 'ng', 'アドバタイズが見つからない'); setStep(ss, 3, 'ng', '未実施'); setStep(ss, 4, 'ng', '未実施');
-    ss.phase = 'lost'; clearInterval(ss.timer); ss.timer = null;
+    ss.phase = 'lost'; clearInterval(ss.timer); ss.timer = null; otaUnsub(ss);
     ss.log('→ 30 秒以内に再検出できませんでした', 'e'); refresh(ss); if(viewing(ss)) say('OTA 後にデバイスが戻ってきませんでした'); return;
   }
   w.fw = bm==='new' ? (o.expect || '0.9.0') : before; w.booted = true; w.err = bm==='rollback' ? (w.err | 2) : 0;
