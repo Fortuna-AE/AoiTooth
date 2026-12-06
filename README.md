@@ -10,6 +10,7 @@
 - [docs/design-decisions.md](docs/design-decisions.md) — スタック選定の根拠と既知の制約
 - [docs/gatt-profile-format.md](docs/gatt-profile-format.md) — 同梱プロファイルの YAML スキーマ
 - [docs/packaging.md](docs/packaging.md) — 配布（Briefcase）
+- [docs/20-requirements/requirements.md](docs/20-requirements/requirements.md) — 要求仕様（振る舞い検証用の試作で決めた画面・機能・操作手順）
 - [docs/action-item.md](docs/action-item.md) — 引き継ぎ（現状と次に行うこと）
 
 ## 開発
