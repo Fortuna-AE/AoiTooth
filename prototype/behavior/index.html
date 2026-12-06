@@ -1,0 +1,1369 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BLE 診断コンソール 試作</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a behaviour prototype shown to firmware/hardware colleagues
+   IDEA the real desktop app window on a bench, with a test-fixture panel beside it that sets how the fake device behaves
+   PICTURE the app window itself, working, with live notify values
+   COLOUR white ground, ink #14161a, one sober blue #2457d6, red #c8321e only for failures, green #1d7a4c for success
+   TYPE IBM Plex Sans JP + IBM Plex Mono for values and the trace
+   LAYOUT laptop: window left, fixture panel right, questions below in three columns; phone: window, fixture, questions stacked */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121417);--ink:light-dark(#14161a,#e9ebef);--mute:light-dark(#5b616b,#a0a6b0);--line:light-dark(#d9dce1,#2c3036);--panel:light-dark(#f4f5f7,#1a1d21);--win:light-dark(#ffffff,#16191d);--blue:light-dark(#2457d6,#7ea2ff);--red:light-dark(#c8321e,#ff8a78);--amber:light-dark(#a15c00,#f0b45a);--green:light-dark(#1d7a4c,#6fd3a0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.55 "IBM Plex Sans JP",system-ui,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px));max-width:1340px;margin:0 auto}
+h1{font-size:clamp(26px,3.4vw,38px);line-height:1.1;letter-spacing:-.02em;margin:0 0 6px}
+h2{font-size:20px;margin:0 0 12px}
+h3{font-size:15px;margin:0 0 8px}
+.lede{color:var(--mute);margin:0;max-width:70ch}
+.mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px;margin-top:20px;align-items:start}
+.win{border:1px solid var(--line);border-radius:10px;background:var(--win);overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.titlebar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line);font-size:13px;color:var(--mute)}
+.lights{display:flex;gap:6px}.lights i{width:11px;height:11px;border-radius:50%;background:var(--line)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line)}
+.status{font-weight:500;white-space:nowrap}.status.on{color:var(--green)}.status.off{color:var(--mute)}
+.sec{font-size:13px;white-space:nowrap}.sec.ok{color:var(--green)}.sec.ng{color:var(--red)}
+select,input,button{font:inherit;font-size:14px}
+select,input[type=text],input[type=number]{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:6px;padding:6px 8px;min-height:34px}
+[hidden]{display:none!important}
+.tabrow{display:flex;align-items:center;gap:4px;padding:0 10px;border-bottom:1px solid var(--line);min-height:46px}
+.tabrow .tabs{border-bottom:0;padding:0}
+.conninfo{margin-left:auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;padding-block:6px}
+.conninfo .dot{width:8px;height:8px;border-radius:50%;background:var(--green);flex:none}.conninfo .dot.off{background:var(--amber)}
+.devs li.pend{border-color:var(--amber)}.devs li.lost{border-color:var(--red)}
+.banner{border:1px solid var(--amber);color:var(--amber);background:color-mix(in srgb,var(--amber) 8%,transparent);border-radius:8px;padding:8px 12px;font-size:13px;margin-bottom:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.banner.ng{border-color:var(--red);color:var(--red);background:color-mix(in srgb,var(--red) 8%,transparent)}
+.banner .grow{flex:1}
+.adv .ng{color:var(--red)}.banner button{min-height:28px;padding:2px 10px;font-size:13px}
+.conninfo .mono{font-size:13px}
+.conninfo .mute{color:var(--mute)}
+button.sm{min-height:28px;padding:3px 10px;font-size:13px}
+.devs .m2{font-size:12px}
+button{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:6px;padding:6px 12px;min-height:34px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--blue)}
+button:disabled{opacity:.45;cursor:default}
+button.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+button.warn{border-color:var(--red);color:var(--red)}
+.split{position:relative;display:grid;grid-template-columns:250px minmax(0,1fr)}
+.split.noside{grid-template-columns:minmax(0,1fr)}
+.split.noside .side{position:absolute;left:8px;top:50px;width:250px;min-height:220px;z-index:5;border:1px solid var(--line);border-radius:8px;box-shadow:0 10px 28px rgba(0,0,0,.2);transform:translateX(calc(-100% - 16px));opacity:0;visibility:hidden;transition:transform .18s ease,opacity .18s,visibility 0s .18s}
+.split.noside.peek .side{transform:none;opacity:1;visibility:visible;transition:transform .18s ease,opacity .18s}
+.side{border-right:1px solid var(--line);background:var(--panel)}
+.side-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px 8px 6px;border-bottom:1px solid var(--line);font-size:13px;font-weight:500}
+.devs{list-style:none;margin:0;padding:6px}
+.devs li{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 10px;margin-bottom:4px;border:1px solid transparent;border-radius:6px}
+.devs li[data-view]{cursor:pointer}
+.devs li[data-view]:hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}
+.devs li.cur{border-color:color-mix(in srgb,var(--green) 40%,transparent)}
+.devs li.sel{background:color-mix(in srgb,var(--blue) 16%,var(--bg));border-color:var(--blue);box-shadow:inset 4px 0 0 var(--blue)}
+.devs li.sel[data-view]:hover{background:color-mix(in srgb,var(--blue) 22%,var(--bg))}
+.adv{display:grid;gap:14px;max-width:660px;margin-inline:auto}
+.adv-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.adv-head h3{font-size:20px;margin:2px 0 0}
+.adv .k,.adv .note{font-size:12px;color:var(--mute)}
+.adv .note{margin:0}
+.kv{display:grid;grid-template-columns:max-content minmax(0,1fr);margin:0;border-top:1px solid var(--line)}
+.kv dt,.kv dd{margin:0;padding:9px 0;border-bottom:1px solid var(--line)}
+.kv dt{color:var(--mute);font-size:13px;padding-right:24px}
+.kv dd{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;overflow-wrap:anywhere}
+.rssi{font-size:18px;font-weight:500;white-space:nowrap}
+.spark{width:160px;height:32px;color:var(--blue)}
+.devs .info{display:grid;gap:1px;flex:1}
+.devs li button{flex:none;min-height:30px;padding:4px 12px;font-size:13px}
+.devs .n{font-family:"IBM Plex Mono",monospace;font-size:13px;font-weight:500;overflow-wrap:anywhere}
+.devs .m{font-size:12px;color:var(--mute)}
+.devs .m.on{color:var(--green)}
+.side .hint{font-size:12px;color:var(--mute);padding:14px 12px;margin:0}
+.side-head .hd{display:flex;align-items:center;gap:2px}
+.ico{position:relative;width:30px;height:30px;min-height:30px;padding:0;border:0;background:none;color:var(--mute);display:inline-grid;place-items:center;border-radius:6px}
+.ico:hover:not(:disabled){background:color-mix(in srgb,var(--ink) 9%,transparent);color:var(--ink)}
+.ico svg{width:18px;height:18px}
+.ico[data-tip]:hover::after,.ico[data-tip]:focus-visible::after{content:attr(data-tip);position:absolute;top:calc(100% + 6px);left:0;white-space:pre;background:#2b2d31;color:#f1f1f1;font-size:12px;line-height:1.45;padding:6px 9px;border-radius:6px;z-index:10;text-align:left;box-shadow:0 2px 8px rgba(0,0,0,.25);pointer-events:none}
+.tabs{display:flex;border-bottom:1px solid var(--line);padding:0 12px}
+.tabs button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;padding:10px 14px;color:var(--mute)}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--blue);font-weight:500}
+.body{padding:14px 12px;min-height:420px}
+.empty{color:var(--mute);text-align:center;padding:90px 16px}
+.dtools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;font-size:13px;color:var(--mute)}
+.dtools .grow{flex:1}
+.dtools .ok{color:var(--green)}.dtools .ng{color:var(--red)}
+.dtools button.rec[aria-pressed=true]{background:color-mix(in srgb,var(--red) 14%,transparent);border-color:var(--red);color:var(--red)}
+.recinfo{font-size:12px;color:var(--mute);margin:-8px 0 14px;font-family:"IBM Plex Mono",monospace;overflow-wrap:anywhere}.recinfo:empty{display:none}.recinfo.on{color:var(--red)}
+.lastrec{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-top:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px}.lastrec .grow{flex:1}.lastrec .ok{color:var(--green)}.lastrec .ng{color:var(--red)}
+.diag h3{font-size:13px;color:var(--mute);font-weight:500;margin:0 0 8px}
+.diag .scroll{margin-bottom:22px}
+.set td{vertical-align:middle}
+.set td.cur{font-family:"IBM Plex Mono",monospace;font-size:13px;color:var(--mute);overflow-wrap:anywhere}
+.set input,.set select{width:100%;max-width:260px}
+.set .msg,.danger .msg{font-size:12px;margin-top:4px}
+.msg:empty{display:none}
+.chars td:first-child{white-space:normal}
+.chars .nm{display:block;font-size:14px;font-weight:600;color:var(--ink);margin-bottom:2px}
+.chars .unk.nm{color:var(--amber)}
+.chars .ty{display:block;font-size:11px;color:var(--mute)}
+.chars .uuid{display:block;font:11px "IBM Plex Mono",monospace;color:var(--mute);overflow-wrap:anywhere}
+.chars tr.grp .uuid{display:inline;margin-left:8px;font-weight:400}
+.chars .unk{color:var(--amber)}
+.chars .acc{display:block;font-family:"IBM Plex Sans JP",system-ui,sans-serif;font-size:11px;color:var(--mute)}
+.chars tr.grp th{padding-top:18px;font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--ink);border-bottom:1px solid var(--line)}
+.chars td.w{min-width:220px}
+.chars .val{display:block;width:fit-content;font-weight:500;padding:0 4px;margin-left:-4px;border-radius:4px}
+/* A value that just changed glows briefly, so live updates are visible without reading every digit. */
+@keyframes valflash{0%{background:color-mix(in srgb,var(--green) 38%,transparent)}100%{background:transparent}}
+.flash{animation:valflash .9s ease-out}
+.chart .now,.zhead .now{padding:0 4px;border-radius:4px}
+@media(prefers-reduced-motion:reduce){.flash{animation:none;text-decoration:underline dotted}}
+.chars .val.ng{color:var(--red)}
+.chars .hexin{font-family:"IBM Plex Mono",monospace}
+.chars .val.raw-only{font-family:"IBM Plex Mono",monospace;font-weight:400}
+.chars .raw{display:block;margin-top:2px;font:12px "IBM Plex Mono",monospace;color:var(--mute);overflow-wrap:anywhere}
+.chars .raw:empty{display:none}
+.chars .upd{display:block;margin-top:2px;font-size:11px;color:var(--mute)}
+.chars .upd.stale{color:var(--amber)}
+.rctl{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.rctl button{min-height:24px;padding:0 8px;font-size:12px}
+.rctl button.tog[aria-pressed=true]{background:color-mix(in srgb,var(--green) 16%,transparent);border-color:var(--green);color:var(--green)}
+.chars .val.live{color:var(--green)}
+.rctl button.tog[aria-pressed=false]{color:var(--mute);border-style:dashed}
+.diag{container-type:inline-size}
+@container (max-width:680px){.chars thead{display:none}.chars tr:not(.grp){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);border-bottom:1px solid var(--line)}.chars tr:not(.grp) td{border-bottom:0}.chars tr:not(.grp) td:first-child{grid-row:1 / span 2}.chars td.w{grid-column:2;min-width:0;padding-top:0}.chars td.w:empty{display:none}}
+.wctl{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.wctl input,.wctl select{flex:1 1 130px;max-width:220px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;flex:none}
+.seg button{border:0;border-radius:0;min-height:26px;padding:0 8px;font-size:12px;background:transparent;color:var(--mute)}
+.seg button[aria-pressed=true]{background:var(--line);color:var(--ink)}
+.chars .msg{font-size:12px;margin-top:4px}
+.chars .note{font-size:12px;color:var(--mute);margin-top:4px}
+.danger{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px;border:1px solid color-mix(in srgb,var(--red) 45%,transparent);border-radius:8px}
+.danger .note{display:block;font-size:12px;color:var(--mute)}
+.thbtn{border:0;border-bottom:1px dotted currentColor;border-radius:0;background:none;padding:0;min-height:0;font:inherit;font-size:11px;color:var(--red);cursor:pointer;white-space:nowrap}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-bottom:20px}
+.chart{border:1px solid var(--line);border-radius:8px;padding:10px 12px 8px;background:var(--panel)}
+.chart .hd{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.chart .k{font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--mute)}
+.chart .now{font-family:"IBM Plex Mono",monospace;font-size:20px;font-weight:500;white-space:nowrap}
+.chart .now small{font-size:12px;color:var(--mute);font-weight:400}
+.plot{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px;margin-top:10px}
+.yax{display:flex;flex-direction:column;justify-content:space-between;height:96px;font:11px "IBM Plex Mono",monospace;color:var(--mute);text-align:right}
+.bars{position:relative;display:flex;align-items:flex-end;gap:1px;height:96px;border-bottom:1px solid var(--line)}
+.bars i{flex:1;min-height:1px;border-radius:1px 1px 0 0;background:color-mix(in srgb,var(--blue) 40%,transparent)}
+.bars i.gap{background:none}
+.bars i.miss{background:none;border-bottom:2px dotted var(--mute);border-radius:0}
+.bars i.last{background:var(--blue)}
+.bars i.over{background:var(--red)}
+.bars .th{position:absolute;left:0;right:0;border-top:1px dashed var(--red)}
+.bars .th .thbtn{position:absolute;right:0;top:-17px}
+.chart .cap{display:flex;justify-content:space-between;gap:8px;margin-top:4px;font-size:11px;color:var(--mute)}
+.chart[data-zoom]{cursor:pointer}
+.chart[data-zoom]:hover,.chart[data-zoom]:focus-visible{border-color:var(--blue);outline:none}
+.zoom{display:grid;gap:10px}
+.zhead{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.zhead .k{font-family:"IBM Plex Mono",monospace;font-size:14px;font-weight:500}
+.zhead .now{margin-left:auto;font-family:"IBM Plex Mono",monospace;font-size:22px;font-weight:500;white-space:nowrap}
+.zhead .now small{font-size:12px;color:var(--mute);font-weight:400}
+.zstats{font-size:12px;color:var(--mute)}
+.zts{font-size:12px;color:var(--mute)}.zts select{min-height:24px;padding:0 4px;font-size:12px}
+.zplot{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px}
+.zplot .yax{height:220px}
+.zscroll{overflow-x:auto;padding-bottom:4px}
+.zinner{min-width:100%}
+.zbars{height:220px;gap:2px}
+.zbars i{flex:none;width:6px}
+.zx{position:relative;height:18px;font:11px "IBM Plex Mono",monospace;color:var(--mute)}
+.zx span{position:absolute;top:3px;white-space:nowrap}
+.stat{width:100%;border-collapse:collapse;font-size:14px}
+.stat th,.stat td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.stat th{font-size:12px;color:var(--mute);font-weight:500;border-bottom-color:var(--ink)}
+.stat td:first-child{font-family:"IBM Plex Mono",monospace;font-size:13px;color:var(--mute);white-space:nowrap}
+.stat td.v{font-weight:500}
+.stat td.ng{color:var(--red)}
+.stat td.sub{font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--mute)}
+.rows{display:grid;gap:8px}
+.ok{color:var(--green)}.ng{color:var(--red)}
+.confirm{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.confirm .cmsg{flex-basis:100%}
+.ota{display:grid;gap:14px;max-width:560px;margin-inline:auto}
+.file{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.prog{height:14px;border-radius:7px;background:var(--panel);border:1px solid var(--line);overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:var(--blue);transition:width .2s}
+.prog.err i{background:var(--red)}.prog.done i{background:var(--green)}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:13px}
+.steps li{display:grid;grid-template-columns:1.4em 9em minmax(0,1fr);gap:6px;align-items:baseline;color:var(--mute)}
+.steps li b{font-weight:500;color:var(--ink)}
+.steps .ok .mk{color:var(--green)}.steps .ng .mk,.steps .ng .nt{color:var(--red)}.steps .run .mk{color:var(--blue)}
+.steps .nt{font-family:"IBM Plex Mono",monospace;font-size:12px;overflow-wrap:anywhere}
+.nums{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;color:var(--mute)}
+.nums b{color:var(--ink);font-family:"IBM Plex Mono",monospace;font-weight:500;white-space:nowrap}
+.statusbar{display:flex;align-items:center;gap:8px;padding:4px 8px 4px 12px;border-top:1px solid var(--line);background:var(--panel);font-size:12px;color:var(--mute);min-height:30px}
+#statusbar{flex:1}
+.statusbar button,.loghead button{min-height:22px;padding:1px 8px;font-size:12px}
+#repbtn{margin-left:auto}
+dialog#rep{width:min(520px,calc(100vw - 32px));border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);padding:18px 20px}
+dialog#rep::backdrop{background:rgba(0,0,0,.45)}
+dialog#rep h3{margin:0 0 6px}
+dialog#rep .note{font-size:12px;color:var(--mute);margin:0 0 12px}
+dialog#rep .col{display:block;font-size:13px;font-weight:500;margin:10px 0 4px}
+dialog#rep textarea{width:100%;box-sizing:border-box;font:inherit;font-size:13px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px;resize:vertical}
+.repfiles{margin:0;padding-left:1.2em;font-size:13px}.repfiles li{margin:2px 0}.repfiles .mono{font-size:12px}.repfiles small{color:var(--mute)}
+.repfoot{display:flex;gap:8px;align-items:center;margin-top:16px;font-size:12px}.repfoot .grow{flex:1}
+#repmsg.ng{color:var(--red)}
+#logbtn[aria-pressed=true]{border-color:var(--blue);color:var(--blue)}
+.logpane{border-top:1px solid var(--line)}
+.loghead{display:flex;align-items:center;gap:6px;padding:4px 8px 4px 12px;font-size:12px;border-bottom:1px solid var(--line)}
+.loghead .grow{flex:1}
+.loghead{flex-wrap:wrap;row-gap:4px}.loghead label,.loghead b,.loghead button{white-space:nowrap;flex:none}
+.loghead label{font-size:12px;gap:4px}.loghead select{max-width:13em}
+.loghead #logmsg{color:var(--mute)}
+.fix{border:1px dashed var(--line);border-radius:10px;padding:14px;background:var(--panel);display:grid;gap:14px}
+.fix .note{font-size:12px;color:var(--mute);margin:0}
+fieldset{border:0;padding:0;margin:0;display:grid;gap:4px}
+legend{font-weight:500;font-size:13px;margin-bottom:4px}
+label{display:flex;gap:6px;align-items:center;font-size:13px;cursor:pointer}
+.log{font-family:"IBM Plex Mono",monospace;font-size:12px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px;height:220px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.logpane .log{height:170px;border:0;border-radius:0;background:var(--panel);padding:6px 12px}
+.log .t{color:var(--mute)}.log .w{color:var(--amber)}
+.log .lvl{display:inline-block;width:5ch;color:var(--mute)}
+.log .lv-error .lvl{color:var(--red)}.log .lv-warn .lvl{color:var(--amber)}
+.log[data-lv=error] .lv-warn,.log[data-lv=error] .lv-info,.log[data-lv=error] .lv-debug,.log[data-lv=warn] .lv-info,.log[data-lv=warn] .lv-debug,.log[data-lv=info] .lv-debug{display:none}
+.loghead select{min-height:22px;padding:0 4px;font-size:12px}.log .e{color:var(--red)}.log .s{color:var(--green)}
+.qs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:8px}
+.qs ol{margin:0;padding-left:1.2em}.decided{margin:8px 0 16px;padding-left:1.2em}.decided li{margin-bottom:4px}.qs li{margin-bottom:6px}
+.foot{font-size:12px;color:var(--mute)}
+@media(max-width:900px){.stage{grid-template-columns:minmax(0,1fr)}.qs{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.kv{grid-template-columns:minmax(0,1fr)}.kv dt{border-bottom:0;padding-bottom:0}}
+@media(max-width:600px){.split{grid-template-columns:minmax(0,1fr)}.side{border-right:0;border-bottom:1px solid var(--line)}}
+@media(prefers-reduced-motion:reduce){.prog i,.split .side{transition:none!important}}
+</style>
+
+<section class="band">
+  <h1>BLE 診断コンソール 振る舞いの試作</h1>
+  <p class="lede">デバイスは偽物で、右のシミュレータで振る舞いを切り替えられる。画面・機能の範囲・操作手順を決めるための使い捨ての試作で、本番の実装ではない。値はすべてサンプル。</p>
+
+  <div class="stage">
+    <div class="win" aria-label="アプリのウィンドウ">
+      <div class="titlebar"><span class="lights"><i></i><i></i><i></i></span><span>ble-diag-console — xiao-esp32c3</span></div>
+      <div class="split" id="split">
+        <aside class="side" id="side" aria-label="デバイス一覧">
+          <div class="side-head"><span class="hd"><button id="closeSide" class="ico" aria-label="デバイス一覧を閉じる" aria-controls="side"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.75" y="3.75" width="14.5" height="12.5" rx="2.5"/><path d="M7.5 3.75v12.5"/></svg></button><span id="devCount">デバイス</span></span><button id="scan">スキャン</button></div>
+          <ul class="devs" id="devs"></ul>
+        </aside>
+        <div>
+          <div class="tabrow">
+            <button id="openSide" class="ico" aria-label="デバイス一覧を開く" aria-controls="side" hidden><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3.5 5.5h13M3.5 10h13M3.5 14.5h13"/></svg></button>
+            <div class="tabs" id="tabs" role="tablist">
+              <button role="tab" data-tab="diag" aria-selected="true">Diagnostics</button>
+              <button role="tab" data-tab="ota" aria-selected="false">OTA</button>
+            </div>
+            <div class="conninfo" id="conninfo"></div>
+          </div>
+          <div class="body" id="body"></div>
+        </div>
+      </div>
+      <div class="logpane" id="logpane">
+        <div class="loghead"><b>BLE ログ</b><label>時刻 <select id="logts" data-ts><option value="abs">時刻</option><option value="rel">接続からの経過</option></select></label><label>デバイス <select id="logdev"></select></label><label>表示 <select id="loglv"><option value="error">エラーのみ</option><option value="warn">警告以上</option><option value="info" selected>情報以上</option><option value="debug">すべて（デバッグ）</option></select></label><span class="grow"></span><span id="logmsg" aria-live="polite"></span><button data-log="copy">コピー</button><button data-log="save">保存</button><button data-log="clear">クリア</button></div>
+        <div class="log" id="applog" data-lv="info"></div>
+      </div>
+      <div class="statusbar"><span id="statusbar">左の一覧でスキャンし、デバイスの「接続」を押してください</span><button id="repbtn">不具合報告…</button><button id="logbtn" aria-pressed="true" aria-controls="logpane">ログ</button></div>
+      <dialog id="rep" aria-labelledby="rephd">
+        <h3 id="rephd">不具合報告を保存</h3>
+        <p class="note">報告に必要な情報を 1 つの zip にまとめます。firmware 担当にそのまま送ってください。</p>
+        <label class="col" for="repmemo">起きたこと・直前の操作</label>
+        <textarea id="repmemo" rows="4" placeholder="例: OTA の 40% 付近で切断され、その後スキャンしても見つからない"></textarea>
+        <div class="col">含まれるファイル</div>
+        <ul id="repfiles" class="repfiles"></ul>
+        <div class="repfoot"><span id="repmsg" aria-live="polite"></span><span class="grow"></span><button data-rep="cancel">キャンセル</button><button class="pri" data-rep="save">保存</button></div>
+      </dialog>
+    </div>
+
+    <aside class="fix" aria-label="シミュレータ">
+      <div><h3>シミュレータ</h3><p class="note">偽デバイスの振る舞い。接続中に変えても次の操作から反映される。</p></div>
+      <fieldset><legend>スキャン</legend>
+        <label><input type="radio" name="scanMode" value="found" checked> 2 台見つかる（片方はエラー状態をアドバタイズ）</label>
+        <label><input type="radio" name="scanMode" value="none"> 見つからない</label>
+      </fieldset>
+      <fieldset><legend>暗号化（security probe の Read）</legend>
+        <label><input type="radio" name="encMode" value="ok" checked> 確立する（firmware 対応後）</label>
+        <label><input type="radio" name="encMode" value="fail"> 確立しない（macOS の現状）</label>
+      </fieldset>
+      <fieldset><legend>プロファイルに無い characteristic</legend>
+        <label><input type="radio" name="extraMode" value="yes" checked> ある（firmware が先行して追加）</label>
+        <label><input type="radio" name="extraMode" value="no"> 無い</label>
+      </fieldset>
+      <fieldset><legend>切断と自動再接続</legend>
+        <label><input type="radio" name="reconMode" value="ok" checked> 再接続できる</label>
+        <label><input type="radio" name="reconMode" value="fail"> 再接続できない（3 回失敗）</label>
+        <button id="simDrop" type="button">表示中のデバイスの接続を切る</button>
+      </fieldset>
+      <fieldset><legend>OTA</legend>
+        <label><input type="radio" name="otaMode" value="ok" checked> 成功する</label>
+        <label><input type="radio" name="otaMode" value="drop"> 40% で切断される</label>
+        <label><input type="radio" name="otaMode" value="verify"> 最後に検証失敗</label>
+      </fieldset>
+      <fieldset><legend>OTA 後の再起動</legend>
+        <label><input type="radio" name="bootMode" value="new" checked> 新しい firmware で起動</label>
+        <label><input type="radio" name="bootMode" value="rollback"> 旧 firmware に戻る（ロールバック）</label>
+        <label><input type="radio" name="bootMode" value="lost"> 起動しない（再接続できない）</label>
+      </fieldset>
+    </aside>
+  </div>
+</section>
+
+<section class="band">
+  <h2>触りながら決めたいこと</h2>
+  <div class="qs">
+    <div><h3>接続</h3><ol>
+      <li>（保留）アドバタイズの Manufacturer data の形式（試作の提案: 形式バージョン、firmware のバージョン、状態フラグ）。firmware 担当との合意待ち。</li>
+    </ol></div>
+    <div><h3>Diagnostics</h3><ol>
+      <li>グラフにする項目と表にする項目の分け方はこれでよいか。分け方をプロファイルに持たせるか。</li>
+      <li>自動記録の保存先（試作は ~/Documents/ble-diag-console/ を仮置き）。ユーザーが選べるようにするか。</li>
+      <li>書き込みは行ごとか、まとめて適用か。</li>
+      <li>（保留）プロファイルに無い characteristic を表示する方式でよいか。プロファイルにあるのにデバイスに無いときは、どう知らせるか。</li>
+    </ol></div>
+    <div><h3>OTA</h3><ol>
+      <li>firmware はファイル選択でよいか。リリース一覧から選びたいか。</li>
+      <li>書き込み前に、現在のバージョンと新しいバージョンを並べて見たいか（試作に反映済み）。</li>
+      <li>途中で切断されたら、どこから再開させたいか。</li>
+      <li>完了後の再接続を待つ時間は 30 秒でよいか。firmware が再びアドバタイズを始めるまでの実測値はいくつか。</li>
+      <li>旧 firmware で起動した（ロールバック）とき、警告に留めるか、失敗として扱うか。</li>
+      <li>ファイルのバージョンが読み取れないとき（ESP-IDF 以外の形式など）、書き込みを許可するか。</li>
+    </ol></div>
+  </div>
+  <h2>決まったこと</h2>
+  <ul class="decided">
+    <li>接続したら Diagnostics タブを開く。</li>
+    <li>ユーザーが自分で切断した場合を除き、切断されたら自動で再接続を試みる（factory_reset や OTA による再起動、電波が届かない場合を含む）。</li>
+    <li>暗号化が確立しないときは接続を続け、読み取りだけを許可する。書き込みと OTA は使用できない。</li>
+    <li>複数台を同時に接続できる。BLE ログはデバイスごとに分けて表示する。</li>
+    <li>自動再接続は 3 回まで試み、失敗したら諦める（それ以上は自動で試みない）。</li>
+    <li>デバイス一覧に、過去に接続したデバイスは残さない。</li>
+    <li>接続前の詳細と一覧の行の表示項目は、現在の試作のままとする。</li>
+    <li>firmware のバージョンと状態をアドバタイズに載せる（形式は未合意）。</li>
+    <li>ログとグラフの時刻は、時刻表示を初期値とする。</li>
+    <li>グラフは直近 60 秒を表示し、それより前は拡大表示の横スクロールで辿る。</li>
+    <li>切断した後も、次にそのデバイスへ接続するまでは前回の記録を CSV で保存できる。</li>
+    <li>長時間の測定用に、CSV へ自動で書き続ける機能を用意し、ボタンで有効・無効を切り替える。</li>
+    <li>security_probe の行は表示したままにする。</li>
+    <li>factory_reset の確認は現在の試作のままとする。</li>
+    <li>Notify の初期状態は、グラフにする項目（temperature、rssi、free_heap）だけ ON とし、それ以外は接続時に 1 回 Read する。ota_status は OTA の間だけ自動で ON にする。行で切り替えた ON/OFF は、プロファイル単位で覚える。</li>
+    <li>hex 書き込みでは、型と合わない長さもそのまま送る（firmware の拒否動作の確認用）。値での入力は型に合わせて検証する。</li>
+    <li>characteristic は service ごとに 1 つの表で並べ、タブ名は Diagnostics のままとする。</li>
+    <li>不具合報告の zip の内容は、現在の試作のままとする。</li>
+    <li>OTA 完了後は自動で再接続し、firmware_version を確認する。</li>
+  </ul>
+  <p class="foot">OTA の時間は約 6.7 KB/s（response 付き Write、約 200 B / 回）を想定し、試作では 20 倍速で進める。</p>
+</section>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const DIAG = 'B4729BF7-3ADA-4B0B-9181-B980131E6466';
+const DEVICES = [
+  {name:'XIAO-BLE-7EE1EA', rssi:-48, addr:'6F1C2A90-3B7E-4C1D-9A55-0E2B7C41D8F3', tx:9, connectable:true, svc:[DIAG], fw0:'0.8.0', err0:0},
+  {name:'XIAO-BLE-3A09C2', rssi:-71, addr:'A2D94E17-58C0-4F6B-B3E2-7D19C05A6E84', tx:null, connectable:true, svc:[], fw0:'0.7.2', err0:1}
+];
+const RESET = ['unknown','power_on','external','software','panic','interrupt_watchdog','task_watchdog','other_watchdog','deep_sleep','brownout','sdio','usb','jtag'];
+const SETTINGS = [
+  {name:'device_label', kind:'text', value:'bench-01', max:16},
+  {name:'power_save_mode', kind:'enum', value:0, opts:['disabled','enabled']},
+  {name:'temperature_threshold', kind:'num', value:45.00, unit:'degC', step:0.01},
+  {name:'connection_priority', kind:'enum', value:0, opts:['responsive','low_power']},
+  {name:'rssi_notify_interval', kind:'enum', value:0, opts:['piggyback_5s','dedicated_1s']},
+  {name:'current_time', kind:'num', value:1796200000, unit:'unix_s', step:1},
+  {name:'factory_reset', kind:'const'}
+];
+const BPS = 6700, SPEED = 20;
+// What each fake device holds across connections (firmware, boot count, settings, status flags in its advertising).
+const WORLD = Object.fromEntries(DEVICES.map(d => [d.addr, {fw:d.fw0, boots:57, booted:false, err:d.err0, settings:SETTINGS.map(s => ({...s}))}]));
+// Proposed manufacturer data layout (company 0x02E5): [0] format version, [1..3] firmware major.minor.patch, [4] status flags.
+const ADV_FLAGS = ['前回の起動がエラーで終了（panic / watchdog）', 'ロールバック後の起動'];
+const mfrBytes = d => { const w = WORLD[d.addr], [a, b, c] = w.fw.split('.').map(Number); return [1, a, b, c, w.err].map(x => hexLE(x, 1)).join(' '); };
+const mfrText = d => `0x02E5 ${mfrBytes(d)}`;
+const st = {devices:[], view:null, side:true, tab:'diag', sess:{}, lastRec:{}, scanning:false, scanned:false};
+// Render code reads st.<field>; these forward to the session of the device being viewed (see V()).
+const DEF = {phase:'idle', secure:null, diag:null, dev:null, sub:{}, upd:{}, rowMsg:{}, hexMode:{}, confirmReset:false, ota:{file:null, size:0, state:'idle', sent:0, t0:0, msg:''}, extra:false, zoom:null, csvMsg:null};
+Object.keys(DEF).forEach(k => Object.defineProperty(st, k, {get(){ const s = V(); return s ? s[k] : DEF[k]; }, set(v){ const s = V(); if(s) s[k] = v; }}));
+Object.defineProperty(st, 'connIdx', {get(){ return V() ? st.view : null; }});
+const mode = n => document.querySelector(`input[name=${n}]:checked`).value;
+
+const logEl = $('applog');
+let logTs = 'abs';
+// The log pane shows one device at a time: 'follow' tracks the device being viewed; '' is scan / app-wide lines.
+let logDevSel = 'follow', logDevCur = null;
+const logDevShown = () => logDevSel!=='follow' ? logDevSel : (st.devices[st.view]?.addr ?? '');
+const devName = a => a ? (st.devices.find(d => d.addr===a)?.name || DEVICES.find(d => d.addr===a)?.name || a) : 'スキャン・共通';
+function syncLogDev(){
+  const sel = $('logdev'), want = logDevShown();
+  const opts = [['follow', '表示中のデバイス'], ...st.devices.map(d => [d.addr, d.name]), ['', 'スキャン・共通']];
+  sel.innerHTML = opts.map(([v, t]) => `<option value="${v}"${v===logDevSel ? ' selected' : ''}>${t}</option>`).join('');
+  if(want===logDevCur) return;
+  logDevCur = want;
+  for(const l of logEl.children) l.hidden = l.dataset.dev!==want;
+  logEl.scrollTop = logEl.scrollHeight;
+}
+const LV = {error:'ERROR', warn:'WARN', info:'INFO', debug:'DEBUG'};
+const LV_RANK = {error:0, warn:1, info:2, debug:3};
+function log(text, cls, lv, t0, dev = ''){
+  lv = lv || (cls==='e' ? 'error' : cls==='w' ? 'warn' : 'info');
+  const atEnd = logEl.scrollTop + logEl.clientHeight >= logEl.scrollHeight - 8;
+  const line = document.createElement('div'); line.className = `lv-${lv}`; line.dataset.lv = lv; line.dataset.dev = dev;
+  line.hidden = dev!==logDevShown();
+  const ts = document.createElement('span'); ts.className = 't';
+  line.dataset.at = Date.now(); if(t0!=null) line.dataset.t0 = t0; ts.textContent = stamp(line);
+  const lt = document.createElement('span'); lt.className = 'lvl'; lt.textContent = LV[lv];
+  const tx = document.createElement('span'); if(cls) tx.className = cls; tx.textContent = text;
+  line.append(ts, lt, tx); logEl.append(line);
+  while(logEl.childNodes.length>3000) logEl.firstChild.remove();
+  if(atEnd) logEl.scrollTop = logEl.scrollHeight;
+}
+const debug = text => log(text, '', 'debug');
+// Each line keeps its wall-clock time and the start of the connection it belongs to, so the stamp can be re-rendered either way.
+const p2 = n => String(n).padStart(2,'0');
+function stamp(line){
+  const at = +line.dataset.at;
+  if(logTs==='abs'){ const d = new Date(at); return `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}.${String(d.getMilliseconds()).padStart(3,'0')} `; }
+  if(line.dataset.t0===undefined) return ' '.repeat(14);  // outside a connection (scan, advertising)
+  const ms = at - line.dataset.t0, s = Math.floor(ms/1000);
+  return `+${p2(Math.floor(s/3600))}:${p2(Math.floor(s/60)%60)}:${p2(s%60)}.${String(ms%1000).padStart(3,'0')} `;
+}
+// One time-display setting shared by the BLE log and the zoomed chart; either control changes both.
+function setLogTs(v){
+  logTs = v; document.querySelectorAll('select[data-ts]').forEach(x => x.value = v);
+  for(const l of logEl.children) l.firstChild.textContent = stamp(l);
+  if($('zx') && st.diag){ $('zx').innerHTML = zoomLabels(st.diag.hist[st.zoom]); $('znote').textContent = zoomNote(); }
+  try { localStorage.setItem('ble-log-time', v); } catch(err){}
+}
+// Little-endian bytes as the characteristic carries them on the wire.
+const hexLE = (v, n) => { v = v<0 ? v + 2**(8*n) : v; return Array.from({length:n}, (_,i) => Math.floor(v / 2**(8*i)) % 256).map(x => x.toString(16).padStart(2,'0').toUpperCase()).join(' '); };
+const hexBytes = u8 => [...u8].map(x => x.toString(16).padStart(2,'0').toUpperCase()).join(' ');
+function encodeSetting(s, v){
+  if(s.kind==='enum') return hexLE(v, 1);
+  if(s.name==='temperature_threshold') return hexLE(Math.round(v*100), 2);
+  if(s.kind==='num') return hexLE(v, 4);
+  return hexBytes(new TextEncoder().encode(v));
+}
+const say = s => $('statusbar').textContent = s;
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+function renderBar(){
+  const ss = V(), cur = st.devices[st.view];
+  const secHTML = s => s.phase==='connected' ? `<span class="m2 ${s.secure ? 'ok' : 'ng'}">暗号化 ${s.secure ? '確立' : '未確立（読み取りのみ）'}</span>` : '';
+  // With the device list hidden, the tab row carries the viewed device so its state and 切断 stay reachable.
+  $('conninfo').innerHTML = st.side || !ss || !cur ? ''
+    : `<span class="dot${ss.phase==='connected' ? '' : ' off'}"></span><span class="mono">${cur.name}</span>${ss.phase==='connected' ? secHTML(ss) : `<span class="mute">${stateText(ss)}</span>`}${discBtn(ss).replace('<button', '<button class="sm"')}`;
+  $('split').classList.toggle('noside', !st.side);
+  $('openSide').hidden = st.side;
+  if(st.side) $('split').classList.remove('peek');
+  $('closeSide').dataset.tip = `${st.side ? '一覧を閉じる' : '一覧を固定する'}\n${KEY}`;
+  $('devCount').textContent = st.devices.length ? `デバイス（${st.devices.length}）` : 'デバイス';
+  const rows = st.devices.map((d,i) => {
+    const s = sessOf(i), on = s && s.phase==='connected';
+    const meta = s ? stateText(s) : `${d.rssi} dBm`;
+    const btn = s ? discBtn(s) : `<button class="pri" data-i="${i}" ${st.scanning ? 'disabled' : ''}>接続</button>`;
+    const cls = [on ? 'cur' : s ? 'pend' : '', s && s.phase==='lost' ? 'lost' : '', i===st.view ? 'sel' : ''].join(' ');
+    return `<li class="${cls}" data-view="${i}" tabindex="0"><span class="info"><span class="n">${d.name}</span><span class="m${on ? ' on' : ''}">${meta}</span>${s ? secHTML(s) : ''}</span>${btn}</li>`;
+  }).join('');
+  $('devs').innerHTML = (st.scanning ? '<li><p class="hint">スキャン中…</p></li>' : '')
+    + (rows || (st.scanning ? '' : `<li><p class="hint">${st.scanned ? 'デバイスが見つかりません。電源と距離を確認して、もう一度スキャンしてください' : 'スキャンすると、見つかったデバイスがここに表示されます'}</p></li>`));
+  $('scan').disabled = st.scanning;
+  syncLogDev();
+  document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab===st.tab)));
+}
+
+const HIST = 60;
+const OTA_STATE = ['IDLE','IN_PROGRESS','SUCCESS','ERROR'];
+const CHARTS = [
+  {key:'temperature', unit:'°C', lo:20, hi:50, fmt:v => v.toFixed(2), th:() => setting('temperature_threshold').value, thLabel:'しきい値'},
+  {key:'rssi', unit:'dBm', lo:-100, hi:-30, fmt:v => String(v)},
+  {key:'free_heap', unit:'KB', lo:0, hi:256, fmt:v => (v/1024).toFixed(1), scale:v => v/1024}
+];
+const STEP = 8;  // px per bar in the zoomed chart (6px bar + 2px gap)
+const thOf = c => c.th ? c.th() : null;
+const pctOf = (c, v) => { const x = c.scale ? c.scale(v) : v; return Math.max(0, Math.min(100, (x-c.lo)/(c.hi-c.lo)*100)); };
+const barHTML = (c, v, last) => { const th = thOf(c);
+  if(v===null) return `<i class="miss${last ? ' last' : ''}"></i>`;
+  return `<i class="${last ? 'last' : ''}${th!==null && v>th ? ' over' : ''}" style="height:${pctOf(c, v).toFixed(1)}%"></i>`; };
+const thHTML = c => { const th = thOf(c);
+  return th===null ? '' : `<div class="th" style="bottom:${pctOf(c, th).toFixed(1)}%"><button class="thbtn" data-edit="temperature_threshold" title="しきい値を変更">${c.thLabel} ${th} ${c.unit}</button></div>`; };
+const nowHTML = c => `${c.fmt(st.diag[c.key])} <small>${c.unit}</small>`;
+const fmtClock = k => `${Math.floor(k/60)}:${String(k%60).padStart(2,'0')}`;
+function chartHTML(c){
+  const h = st.diag.hist[c.key].slice(-HIST);
+  const bars = '<i class="gap"></i>'.repeat(HIST-h.length) + h.map((v,k) => barHTML(c, v, k===h.length-1)).join('');
+  return `<div class="chart" data-zoom="${c.key}" tabindex="0" role="button" aria-label="${c.key} を接続開始から表示"><div class="hd"><span class="k">${c.key}</span><span class="now">${nowHTML(c)}</span></div>
+    <div class="plot"><div class="yax"><span>${c.hi}</span><span>${c.lo}</span></div><div class="bars">${bars}${thHTML(c)}</div></div>
+    <div class="cap"><span>${HIST} 秒前</span><span>クリックで接続開始から表示</span><span>現在</span></div></div>`;
+}
+function zoomStats(c){
+  const all = st.diag.hist[c.key], h = all.filter(v => v!==null), avg = h.reduce((a,b) => a+b, 0)/h.length;
+  const miss = all.length - h.length;
+  if(!h.length) return `接続から ${fmtClock(all.length-1)}、受信なし`;
+  return `接続から ${fmtClock(all.length-1)}${miss ? `（未受信 ${miss} 秒）` : ''}、最小 ${c.fmt(Math.min(...h))}、最大 ${c.fmt(Math.max(...h))}、平均 ${c.fmt(Math.round(avg*10)/10)} ${c.unit}`;
+}
+// Axis ticks follow the same time display as the BLE log: wall clock, or elapsed since connect.
+const axisLabel = k => { if(logTs!=='abs') return fmtClock(k); const d = new Date(st.diag.t0 + k*1000); return `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`; };
+const zoomLabel = k => `<span style="left:${k*STEP}px">${axisLabel(k)}</span>`;
+const zoomLabels = h => h.map((_,k) => k%30===0 ? zoomLabel(k) : '').join('');
+const zoomNote = () => `横にスクロールすると、接続開始まで遡れます。目盛りは${logTs==='abs' ? '時刻（時:分:秒）' : '接続からの経過時間（分:秒）'}です。Esc キーで戻ります。`;
+function zoomHTML(){
+  const c = CHARTS.find(x => x.key===st.zoom), h = st.diag.hist[c.key];
+  return `<div class="zoom">
+    <div class="zhead"><button data-act="unzoom">← 推移に戻る</button><span class="k">${c.key}</span><label class="zts">目盛り <select data-ts><option value="abs"${logTs==='abs' ? ' selected' : ''}>時刻</option><option value="rel"${logTs==='rel' ? ' selected' : ''}>接続からの経過</option></select></label><span class="now" id="znow">${nowHTML(c)}</span></div>
+    ${csvTools()}
+    <div class="zstats" id="zstats">${zoomStats(c)}</div>
+    <div class="zplot"><div class="yax"><span>${c.hi}</span><span>${c.lo}</span></div>
+      <div class="zscroll" id="zscroll"><div class="zinner" id="zinner" style="width:${h.length*STEP}px">
+        <div class="bars zbars" id="zbars">${h.map((v,k) => barHTML(c, v, k===h.length-1)).join('')}${thHTML(c)}</div>
+        <div class="zx" id="zx">${zoomLabels(h)}</div></div></div></div>
+    <p class="zstats" id="znote">${zoomNote()}</p>
+  </div>`;
+}
+function zoomAppend(){
+  const s = $('zscroll'); if(!s) return;
+  const c = CHARTS.find(x => x.key===st.zoom), h = st.diag.hist[c.key], k = h.length-1;
+  const atEnd = s.scrollLeft + s.clientWidth >= s.scrollWidth - STEP*2;
+  $('zbars').querySelector('i.last')?.classList.remove('last');
+  $('zbars').insertAdjacentHTML('beforeend', barHTML(c, h[k], true));
+  if(k%30===0) $('zx').insertAdjacentHTML('beforeend', zoomLabel(k));
+  $('zinner').style.width = `${h.length*STEP}px`;
+  setVal($('znow'), nowHTML(c), undefined, true); $('zstats').textContent = zoomStats(c);
+  const ci = $('csvinfo'); if(ci) ci.textContent = csvInfo();
+  if(atEnd) s.scrollLeft = s.scrollWidth;
+}
+let dl = 'pending';  // downloads capability: 'pending' | 'ok' | 'none'
+let downloads = null;
+Promise.resolve(globalThis.claude?.use?.('downloads')).then(d => { downloads = d; dl = d ? 'ok' : 'none'; }, () => { dl = 'none'; })
+  .finally(() => { const t = $('csvbtn'); if(t) t.outerHTML = csvButton(); });
+const pad2 = n => String(n).padStart(2,'0');
+const isoLocal = t => { const x = new Date(t), o = -x.getTimezoneOffset();
+  return `${x.getFullYear()}-${pad2(x.getMonth()+1)}-${pad2(x.getDate())}T${pad2(x.getHours())}:${pad2(x.getMinutes())}:${pad2(x.getSeconds())}${o>=0?'+':'-'}${pad2(Math.floor(Math.abs(o)/60))}:${pad2(Math.abs(o)%60)}`; };
+const csvInfo = () => { const n = st.diag.hist.temperature.length; return `記録 ${n} 行（接続から ${fmtClock(n-1)}）`; };
+const csvButton = () => dl==='ok' ? '<button id="csvbtn" data-act="csv">CSV で保存</button>'
+  : dl==='pending' ? '<button id="csvbtn" disabled>CSV で保存</button>' : '<span id="csvbtn">この環境では保存できません</span>';
+const csvTools = () => { const [cls, msg] = st.csvMsg || ['', ''];
+  const on = !!V()?.rec?.on;
+  return `<div id="csvwrap"><div class="dtools"><span id="csvinfo">${csvInfo()}</span><span class="grow"></span><span id="csvmsg" class="${cls}">${msg}</span>${csvButton()}<button class="tog rec" data-act="autorec" aria-pressed="${on}" title="${on ? 'ファイルへの自動記録を停止します' : '受信した値を 1 秒ごとにファイルへ書き足します'}">自動記録 ${on ? 'ON' : 'OFF'}</button></div><div class="recinfo${on ? ' on' : ''}" id="recinfo">${recInfo()}</div></div>`; };
+// Long measurements: append each one-second row to a CSV file as it arrives (the prototype only counts the rows).
+const REC_DIR = '~/Documents/ble-diag-console/';
+const recInfo = (ss = V()) => { const r = ss?.rec; if(!r) return '';
+  return r.on ? `自動記録中: ${REC_DIR}${r.file}（${r.rows} 行、最終書き込み ${hms(r.last)}）` : `自動記録を停止しました: ${REC_DIR}${r.file}（${r.rows} 行）`; };
+function toggleRec(ss){
+  if(!ss || !ss.diag) return;
+  if(ss.rec?.on){ ss.rec.on = false; ss.log(`自動記録を停止: ${ss.rec.file}（${ss.rec.rows} 行）`); }
+  else { const file = `${devOf(ss).name}_${isoLocal(Date.now()).slice(0,19).replace(/:/g,'-')}_auto.csv`;
+    ss.rec = {on:true, file, rows:0, last:Date.now()}; ss.log(`自動記録を開始: ${REC_DIR}${file}（ヘッダー行を書き込み）`); }
+  if(viewing(ss) && $('csvwrap')) $('csvwrap').outerHTML = csvTools();
+}
+function buildCSV(d = st.diag){
+  const H = d.hist, n = H.temperature.length;
+  const rows = ['elapsed_s,timestamp,temperature_degC,rssi_dBm,free_heap_B,uptime_s,ota_state'];
+  for(let k=0; k<n; k++) rows.push([k, isoLocal(d.t0 + k*1000), H.temperature[k]?.toFixed(2) ?? '', H.rssi[k] ?? '', H.free_heap[k] ?? '', H.uptime[k] ?? '', OTA_STATE[H.ota_state[k]] ?? H.ota_state[k]].join(','));
+  return rows.join('\n') + '\n';
+}
+// rec: {diag, name}; defaults to the device being viewed. A disconnected device's last record stays until it connects again.
+function saveCSV(rec){
+  if(!downloads) return;
+  const last = !!rec; rec = rec || {diag:st.diag, name:st.devices[st.connIdx]?.name || 'device'};
+  const filename = `${rec.name}_${isoLocal(rec.diag.t0).slice(0,19).replace(/:/g,'-')}.csv`;
+  const rows = rec.diag.hist.temperature.length;
+  const show = m => { if(!last) st.csvMsg = m; const el = $(last ? 'lastmsg' : 'csvmsg'); if(el){ el.className = m[0]; el.textContent = m[1]; } };
+  downloads.save({filename, data: buildCSV(rec.diag)}).then(
+    () => { show(['ok', `${filename}（${rows} 行）を保存しました`]); (V()?.log || log)(`CSV 保存: ${filename}（${rows} 行）`, 's'); },
+    e => show(e?.code==='declined' ? ['', '保存を取り消しました'] : ['ng', `保存できませんでした（${e?.code || 'unknown'}）`]));
+}
+function fmtUptime(s){ return `${Math.floor(s/3600)} 時間 ${Math.floor(s%3600/60)} 分 ${s%60} 秒`; }
+const curText = s => s.kind==='enum' ? s.opts[s.value] : s.kind==='num' ? `${s.value} ${s.unit}` : s.value;
+const rawSetting = s => s.kind==='enum' ? String(s.value) : s.name==='temperature_threshold' ? String(Math.round(s.value*100)) : s.kind==='num' ? String(s.value) : '';
+const setting = n => (V() ? WORLD[V().addr].settings : SETTINGS).find(x => x.name===n);
+// Every characteristic the profile declares, in profile order (ota_control / ota_data live in the OTA tab).
+const CHARS = [
+  {svc:'diagnostics', name:'temperature', acc:'R', val:d => `${d.temperature.toFixed(2)} °C`, raw:d => String(Math.round(d.temperature*100))},
+  {svc:'diagnostics', name:'reset_reason', acc:'R', val:d => RESET[d.reset_reason], raw:d => String(d.reset_reason)},
+  {svc:'diagnostics', name:'uptime', acc:'R', val:d => fmtUptime(d.uptime), raw:d => String(d.uptime)},
+  {svc:'diagnostics', name:'free_heap', acc:'R', val:d => `${(d.free_heap/1024).toFixed(1)} KB`, raw:d => String(d.free_heap)},
+  {svc:'diagnostics', name:'firmware_version', acc:'R', val:d => d.firmware_version, raw:() => ''},
+  {svc:'diagnostics', name:'chip_revision', acc:'R', val:d => String(d.chip_revision), raw:() => ''},
+  {svc:'diagnostics', name:'boot_count', acc:'R', val:d => `${d.boot_count} 回`, raw:d => String(d.boot_count)},
+  {svc:'diagnostics', name:'rssi', acc:'R', val:d => `${d.rssi} dBm`, raw:d => String(d.rssi)},
+  {svc:'security', name:'security_probe', acc:'R', val:() => st.secure ? '暗号化確立' : st.phase==='connected' ? '読み取り失敗（ATT 0x0F）' : '—', raw:() => st.secure ? '1' : '', ng:() => st.phase==='connected' && !st.secure},
+  ...['device_label','power_save_mode','temperature_threshold','connection_priority','rssi_notify_interval','current_time'].map(n => ({svc:'settings', name:n, acc:'RW'})),
+  {svc:'settings', name:'factory_reset', acc:'W'},
+  {svc:'ota', name:'ota_status', acc:'R', val:d => OTA_STATE[d.ota_state] ?? '?', raw:d => `state=${d.ota_state}, bytes_written=${d.ota_bytes}`}
+];
+// UUIDs are all the device reports on discover; names, types and units come from matching them against the profile.
+const SVC_UUID = {diagnostics:'B4729BF7-3ADA-4B0B-9181-B980131E6466', security:'C6AF5B44-A663-4757-AE27-FF093C13D26F', settings:'6386F81E-914D-4E31-AA57-8103B26F99EA', ota:'9D05F3A8-36ED-475E-92AB-0B02C5EEC41B'};
+const UUID = {
+  temperature:'C8462A72-4D09-4AC9-85F8-0E5CB05099CF', reset_reason:'9D04B51F-143D-43DD-810F-85D50FEB6632', uptime:'A51BE790-AD0B-481B-8F2B-E3E7CB9116FF',
+  free_heap:'907E4620-1A7F-47BD-98B2-AE9B8AAD7EC0', firmware_version:'64AF729D-EAA7-429B-AA04-B993AB090CAF', chip_revision:'3DC2E7C4-30F3-44D1-BD31-CA974C8AE35D',
+  boot_count:'9A0D0C4E-42F4-4FFD-A9AF-6EB7E60607AF', rssi:'B0167B74-F268-4A5E-B98A-9C4EA41A182C', security_probe:'735BA3AC-44F7-4479-B242-DD545BE89E33',
+  device_label:'22FDED95-1E87-42F4-82B5-C36D125E2710', power_save_mode:'E7A5912F-716B-4C21-B0C9-74B1006B54EC', temperature_threshold:'36F0A3BA-586E-4A0D-B26E-D469CE540553',
+  connection_priority:'D1CEB30A-89E7-469C-BB84-52501A2BCCD6', factory_reset:'0F30E0E5-2C21-4080-B1EF-D91E8C1622DB', rssi_notify_interval:'05A604AB-CC5F-40AB-8EFB-2010250C9174',
+  current_time:'55163DE6-9897-40A3-A5B9-EDF2B8B425E8', ota_status:'28CD54A9-01B2-4ADE-8BEC-70A8C70FB254'
+};
+// What the fake firmware exposes beyond the profile: one extra characteristic in a known service, and one unknown service.
+// Without a profile entry only the UUID, the Properties and the raw bytes are known.
+const EXTRA = [
+  {svc:'diagnostics', uuid:'E1A3C0D2-5B7F-4C11-9E2A-3F6D8B0C4A17', props:['Read','Notify'], hex:d => hexLE((d.uptime*7) % 2**32, 4)},
+  {svc:null, svcUuid:'F0E1D2C3-B4A5-4697-8877-665544332211', uuid:'0A1B2C3D-4E5F-4061-8293-A4B5C6D7E8F9', props:['Read','Write'], data:'01 00 7F 3C 00 00', hex(){ return this.data; }}
+].map((x,i) => ({...x, id:`x${i}`}));
+const extras = () => V()?.extras || [];
+const isNotify = n => NOTIFY.includes(n) || extras().some(x => x.id===n && x.props.includes('Notify'));
+// Characteristics the app subscribes to on connect (all Notify-capable ones); each row can toggle its own.
+const NOTIFY = ['temperature','reset_reason','uptime','free_heap','firmware_version','chip_revision','boot_count','rssi','ota_status'];
+const LIVE = ['temperature','rssi','free_heap','uptime'];
+// Notify starts on only for what is charted; values that rarely change are read once on connect.
+// A choice made on a row is remembered per profile (not per device), so every device on the same firmware starts alike.
+const PREF_KEY = 'ble-notify-pref:xiao-esp32c3';
+let notifyPref = {}; try { notifyPref = JSON.parse(localStorage.getItem(PREF_KEY) || '{}'); } catch(e){}
+const notifyDefault = n => n in notifyPref ? notifyPref[n] : ['temperature','rssi','free_heap'].includes(n);
+const rememberNotify = (n, on) => { notifyPref[n] = on; try { localStorage.setItem(PREF_KEY, JSON.stringify(notifyPref)); } catch(e){} };  // the ones whose value actually changes on the fake device
+const hms = t => { const d = new Date(t); return `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`; };
+const updText = n => { const u = st.upd[n]; if(!u) return ''; const off = isNotify(n) && !st.sub[n];
+  return `${u.how} ${hms(u.t)}${off ? '（Notify 停止中）' : ''}`; };
+const updHTML = n => `<span class="upd${isNotify(n) && !st.sub[n] ? ' stale' : ''}" id="u-${n}">${updText(n)}</span>`;
+// Green value = arriving by Notify right now; the toggle shows the same state.
+const liveCls = n => isNotify(n) && st.sub[n] && !(n==='security_probe') ? ' live' : '';
+const togTitle = on => on ? 'Notify を受信中です。クリックで停止します' : 'Notify は停止中です。クリックで受信を再開します';
+const rctlHTML = (n, canRead, canNotify) => { const dis = st.phase==='connected' ? '' : ' disabled'; return (canRead || canNotify) ? `<div class="rctl">${canRead ? `<button data-act="read" data-name="${n}"${dis}>Read</button>` : ''}${canNotify ? `<button class="tog" data-act="notify" data-name="${n}" aria-pressed="${!!st.sub[n]}" title="${togTitle(st.sub[n])}"${dis}>Notify ${st.sub[n] ? 'ON' : 'OFF'}</button>` : ''}</div>` : ''; };
+// Raw bytes of a profiled characteristic as the device would send them (for DEBUG lines).
+function wireOf(n, d){
+  const s = setting(n); if(s && s.kind!=='const') return encodeSetting(s, s.value);
+  return ({temperature:() => hexLE(Math.round(d.temperature*100), 2), reset_reason:() => hexLE(d.reset_reason, 1), uptime:() => hexLE(d.uptime, 4),
+    free_heap:() => hexLE(d.free_heap, 4), firmware_version:() => hexBytes(new TextEncoder().encode(d.firmware_version)), chip_revision:() => hexLE(d.chip_revision, 2),
+    boot_count:() => hexLE(d.boot_count, 4), rssi:() => hexLE(d.rssi, 1), security_probe:() => '01', ota_status:() => `${hexLE(d.ota_state, 1)} ${hexLE(d.ota_bytes, 4)}`}[n] || (() => ''))();
+}
+// Characteristic Properties as the Bluetooth Core Specification names them; mirrors `properties` in xiao-esp32c3.yml.
+// Encryption is a permission, not a property: it follows read_requirement / write_requirement
+// (security_probe reads and every settings write require it).
+const ENC = '（暗号化必須）';
+// Value types as declared under `value` (plus scale / enum / max_bytes / const) in xiao-esp32c3.yml.
+const TYPES = {
+  temperature:'int16, scale 0.01', reset_reason:'uint8, enum', uptime:'uint32', free_heap:'uint32',
+  firmware_version:'utf8', chip_revision:'uint16', boot_count:'uint32', rssi:'int8', security_probe:'uint8',
+  device_label:'utf8, max 16 B', power_save_mode:'uint8, enum', temperature_threshold:'int16, scale 0.01',
+  connection_priority:'uint8, enum', rssi_notify_interval:'uint8, enum', current_time:'uint32', factory_reset:'uint16, const 0xDEAD',
+  ota_status:'struct { uint8 state, uint32 bytes_written }'
+};
+const propsOf = c => c.acc==='W' ? [`Write${ENC}`] : c.acc==='RW' ? ['Read', `Write${ENC}`] : c.name==='security_probe' ? [`Read${ENC}`] : ['Read', 'Notify'];
+function charRowHTML(c){
+  const head = `<td><span class="nm">${c.name}</span><span class="uuid">${UUID[c.name]}</span><span class="acc">${propsOf(c).join(', ')}</span><span class="ty">${TYPES[c.name]}</span></td>`;
+  const msg = () => { const m = st.rowMsg[c.name]; return `<div class="msg ${m ? m[0] : ''}" id="msg-${c.name}">${m ? m[1] : ''}</div>`; };
+  if(c.acc==='R'){
+    const ng = c.ng && c.ng();
+    return `<tr>${head}<td><span class="val${ng ? ' ng' : ''}${liveCls(c.name)}" id="v-${c.name}">${c.val(st.diag)}</span><span class="raw" id="r-${c.name}">${c.raw(st.diag)}</span>${updHTML(c.name)}${rctlHTML(c.name, true, NOTIFY.includes(c.name))}</td><td class="w"></td></tr>`;
+  }
+  if(c.acc==='W'){
+    return `<tr>${head}<td><span class="val">—</span><span class="raw">0xDEAD</span></td><td class="w"><div id="resetctl">${resetCtl()}</div>${msg()}<div class="note">すべての設定を初期値に戻し、デバイスを再起動します</div></td></tr>`;
+  }
+  const s = setting(c.name);
+  return `<tr>${head}<td><span class="val" id="v-${s.name}">${curText(s)}</span><span class="raw" id="r-${s.name}">${rawSetting(s)}</span>${updHTML(s.name)}${rctlHTML(s.name, true, false)}</td><td class="w"><div id="wc-${s.name}">${wctlHTML(s)}</div>${msg()}</td></tr>`;
+}
+// Bytes on the wire for each setting, as the profile's `value` declares them.
+const byteLen = s => s.kind==='enum' ? 1 : s.name==='temperature_threshold' ? 2 : s.kind==='num' ? 4 : null;
+// Write control for a profiled setting: typed input by default, or the raw bytes in hex.
+function wctlHTML(s){
+  const hex = !!st.hexMode[s.name], dis = canWrite() ? '' : ' disabled';
+  const seg = segHTML(s.name, hex, '値', 'hex');
+  const input = hex
+    ? `<input id="in-${s.name}" class="hexin" placeholder="${encodeSetting(s, s.value)}" spellcheck="false" autocomplete="off"${dis}>`
+    : s.kind==='enum'
+    ? `<select id="in-${s.name}"${dis}>${s.opts.map((o,i) => `<option value="${i}"${i===s.value ? ' selected' : ''}>${o}</option>`).join('')}</select>`
+    : `<input id="in-${s.name}" type="${s.kind==='num' ? 'number' : 'text'}" ${s.step ? `step="${s.step}"` : ''} ${s.max ? `maxlength="${s.max}"` : ''}${dis}>`;
+  const note = hex ? `<div class="note">リトルエンディアンのバイト列（型は ${byteLen(s) ? `${byteLen(s)} バイト固定` : `1〜${s.max} バイト、UTF-8`}）。型と合わない長さもそのまま送信します</div>` : '';
+  return `<div class="wctl">${seg}${input}<button data-act="apply" data-name="${s.name}"${dis}>書き込み</button></div>${note}`;
+}
+// Parse "01 00 7F", "0x01,0x00" or "01007F" into bytes; returns {bytes} or {err}.
+function parseHex(text, max){
+  const t = text.replace(/0x/gi, '').replace(/[\s,:]/g, '');
+  if(t==='') return {err:'バイト列を入力してください'};
+  if(!/^[0-9a-f]+$/i.test(t)) return {err:'0–9 と A–F 以外の文字が含まれています'};
+  if(t.length%2) return {err:'桁数が奇数です。1 バイトは 2 桁で入力してください'};
+  if(t.length/2 > max) return {err:`${max} バイト以内で入力してください`};
+  return {bytes: Uint8Array.from(t.match(/../g), h => parseInt(h, 16))};
+}
+const leUint = b => b.reduce((a, x, i) => a + x * 2**(8*i), 0);
+const extraWriteHTML = x => !x.props.includes('Write') ? '' :
+  `<div class="wctl"><input id="in-${x.id}" class="hexin" placeholder="例: 01 00 7F 3C" spellcheck="false" autocomplete="off"${canWrite() ? '' : ' disabled'}><button data-act="apply-hex" data-id="${x.id}"${canWrite() ? '' : ' disabled'}>書き込み</button></div><div class="msg" id="msg-${x.id}"></div><div class="note">型が不明なため、バイト列を hex で入力します（空白区切り可）</div>`;
+const extraRowHTML = x => `<tr><td><span class="unk nm">プロファイルに未定義</span><span class="uuid">${x.uuid}</span><span class="acc">${x.props.join(', ')}</span><span class="ty">型不明（生の値のみ）</span></td><td><span class="val raw-only${liveCls(x.id)}" id="v-${x.id}">${x.cur}</span><span class="raw" id="r-${x.id}">${x.cur.split(' ').length} B</span>${updHTML(x.id)}${rctlHTML(x.id, x.props.includes('Read'), x.props.includes('Notify'))}</td><td class="w">${extraWriteHTML(x)}</td></tr>`;
+const grpHTML = (name, uuid) => `<tr class="grp"><th colspan="3">${name}<span class="uuid">${uuid}</span></th></tr>`;
+function charRowsHTML(){
+  let out = '';
+  Object.keys(SVC_UUID).forEach(svc => {
+    out += grpHTML(svc, SVC_UUID[svc]) + CHARS.filter(c => c.svc===svc).map(charRowHTML).join('');
+    out += extras().filter(x => x.svc===svc).map(extraRowHTML).join('');
+  });
+  extras().filter(x => !x.svc).forEach(x => { out += grpHTML('<span class="unk">プロファイルに未定義の service</span>', x.svcUuid) + extraRowHTML(x); });
+  return out;
+}
+const segHTML = (name, hex, a, b) => `<span class="seg" role="group" aria-label="入力形式"><button data-act="wmode" data-name="${name}" data-mode="val" aria-pressed="${!hex}">${a}</button><button data-act="wmode" data-name="${name}" data-mode="hex" aria-pressed="${hex}">${b}</button></span>`;
+// factory_reset: the fixed 0xDEAD button, or arbitrary bytes in hex to test how the firmware rejects wrong values.
+const resetCtl = () => {
+  if(st.confirmReset) return `<span class="confirm"><span class="cmsg">すべての設定が初期値に戻ります。<br>よろしいですか？</span><button class="warn" data-act="reset-yes">初期化する</button><button data-act="reset-no">キャンセル</button></span>`;
+  const hex = !!st.hexMode.factory_reset, seg = segHTML('factory_reset', hex, '定型', 'hex'), dis = canWrite() ? '' : ' disabled';
+  return hex
+    ? `<div class="wctl">${seg}<input id="in-factory_reset" class="hexin" placeholder="AD DE" spellcheck="false" autocomplete="off"${dis}><button class="warn" data-act="reset-hex"${dis}>書き込み</button></div><div class="note">AD DE（0xDEAD）のときだけ初期化されます。それ以外の値は firmware の拒否動作の確認に使用します</div>`
+    : `<div class="wctl">${seg}<button class="warn" data-act="reset"${dis}>初期化…</button></div>`;
+};
+// Update the Diagnostics view in place: keeping its elements stable means clicks on charts/buttons are never lost to a re-render.
+// Replace a value's text; when it actually changed, restart the glow (removing and re-adding the class retriggers the animation).
+function setVal(el, html, cls, asHTML){
+  const changed = asHTML ? el.innerHTML!==html : el.textContent!==html;
+  if(asHTML) { if(changed) el.innerHTML = html; } else if(changed) el.textContent = html;
+  const base = cls ?? el.className.replace(/\s*\bflash\b/g, '');
+  if(changed){ el.className = base; void el.offsetWidth; el.className = base + ' flash'; }
+  else if(cls!==undefined && !el.classList.contains('flash')) el.className = base;
+  else if(cls!==undefined) el.className = base + ' flash';
+}
+function updateDiag(){
+  CHARTS.forEach(c => {
+    const el = document.querySelector(`.chart[data-zoom="${c.key}"]`); if(!el) return;
+    setVal(el.querySelector('.now'), nowHTML(c), undefined, true);
+    const h = st.diag.hist[c.key].slice(-HIST), off = HIST-h.length, th = thOf(c);
+    const thEl = el.querySelector('.th');
+    if(thEl && th!==null){ thEl.style.bottom = `${pctOf(c, th).toFixed(1)}%`; thEl.querySelector('.thbtn').textContent = `${c.thLabel} ${th} ${c.unit}`; }
+    el.querySelectorAll('.bars i').forEach((b,j) => {
+      const v = h[j-off];
+      if(v===undefined){ b.className = 'gap'; b.style.height = ''; return; }
+      if(v===null){ b.className = 'miss'; b.style.height = ''; return; }
+      b.className = `${j===HIST-1 ? 'last' : ''}${th!==null && v>th ? ' over' : ''}`;
+      b.style.height = `${pctOf(c, v).toFixed(1)}%`;
+    });
+  });
+  CHARS.filter(c => c.acc==='R').forEach(c => {
+    const v = $('v-'+c.name); if(v) setVal(v, c.val(st.diag), `val${c.ng && c.ng() ? ' ng' : ''}${liveCls(c.name)}`);
+    const r = $('r-'+c.name); if(r) r.textContent = c.raw(st.diag);
+  });
+  extras().forEach(x => { const v = $('v-'+x.id); if(v) setVal(v, x.cur, `val raw-only${liveCls(x.id)}`); const r = $('r-'+x.id); if(r) r.textContent = `${x.cur.split(' ').length} B`; });
+  Object.keys(st.upd).forEach(n => { const u = $('u-'+n); if(u){ u.textContent = updText(n); u.className = `upd${isNotify(n) && !st.sub[n] ? ' stale' : ''}`; } });
+  const ci = $('csvinfo'); if(ci) ci.textContent = csvInfo();
+}
+
+function renderBody(){
+  const body = $('body'), ss = V();
+  const adv = isAdv();
+  $('tabs').hidden = adv || !ss;
+  if(adv){ body.innerHTML = advHTML(st.view); return; }
+  if(!ss){
+    body.innerHTML = '<div class="empty">デバイスに接続していません。<br>一覧のデバイスを選ぶと、接続しなくても確認できる情報を表示します。<br>「接続」を押すと、Diagnostics と OTA を使用できます。複数台を同時に接続できます。</div>'; return;
+  }
+  if(!ss.diag){ body.innerHTML = '<div class="empty">接続しています…</div>'; return; }
+  const banner = bannerHTML(ss);
+  if(st.tab==='diag'){
+    if(st.zoom){ body.innerHTML = banner + zoomHTML(); const s = $('zscroll'); s.scrollLeft = s.scrollWidth; return; }
+    body.innerHTML = banner + `<div class="diag">${csvTools()}<h3>推移</h3><div class="charts">${CHARTS.map(chartHTML).join('')}</div>
+      <h3>Characteristic</h3><div class="scroll"><table class="stat chars"><thead><tr><th>characteristic</th><th>値</th><th>書き込み</th></tr></thead><tbody>${charRowsHTML()}</tbody></table></div>
+      <p class="foot">ota_control と ota_data は OTA タブで使用します。</p></div>`;
+    WORLD[ss.addr].settings.forEach(s => { const el = $('in-'+s.name); if(el && s.kind!=='enum' && !el.disabled) el.value = s.value; });
+  } else {
+    const o = st.ota, running = otaActive(ss);
+    const pct = o.size ? Math.min(100, o.sent/o.size*100) : 0;
+    const el = o.t0 ? (performance.now()-o.t0)/1000*SPEED : 0;
+    const rem = o.size && o.sent ? (o.size-o.sent)/BPS : o.size/BPS;
+    body.innerHTML = banner + `<div class="ota">
+      <div class="file"><label class="mono" style="font-size:13px" id="fname"></label>
+        <input type="file" id="pick" accept=".bin" ${running?'disabled':''}>
+        <button data-act="sample" ${running?'disabled':''}>サンプルを使用</button></div>
+      <div class="prog ${['error','lost','rollback'].includes(o.state)?'err':o.state==='verified'?'done':''}"><i style="width:${pct.toFixed(1)}%"></i></div>
+      <div class="nums"><span>進捗 <b>${pct.toFixed(0)}%</b></span><span>送信 <b>${(o.sent/1024).toFixed(0)} / ${(o.size/1024).toFixed(0)} KB</b></span>
+        <span>経過 <b>${Math.round(el)} 秒</b></span><span>残り目安 <b>${o.size?Math.round(rem):'–'} 秒</b></span></div>
+      ${o.steps ? `<ol class="steps">${o.steps.map(x => `<li class="${x.st}"><span class="mk">${{ok:'✓', ng:'✕', run:'…'}[x.st] || '・'}</span><b>${x.label}</b><span class="nt">${x.note}</span></li>`).join('')}</ol>` : ''}
+      ${o.file ? `<div class="nums"><span>現在 <b>${st.diag?.firmware_version || '–'}</b></span><span>ファイル <b>${o.expect || '不明'}</b></span></div>` : ''}
+      <div id="otamsg"></div>
+      <div class="file"><button class="pri" data-act="ota-start" ${!o.size||running||!canWrite(ss)?'disabled':''}>Start OTA</button>
+        <button data-act="ota-cancel" ${o.state==='running'?'':'disabled'}>Cancel</button></div></div>`;
+    $('fname').textContent = o.file ? `${o.file}（${(o.size/1024/1024).toFixed(2)} MB）` : 'ファイル未選択';
+    const m = $('otamsg'); m.textContent = o.msg; m.className = ['error','lost','rollback'].includes(o.state) ? 'ng' : o.state==='verified' ? 'ok' : '';
+  }
+}
+const render = () => { renderBar(); renderBody(); };
+// State of the link above the tab content: read-only (no encryption), reconnecting, or given up.
+function bannerHTML(ss){
+  if(ss.phase==='connected') return ss.secure ? '' : '<div class="banner">暗号化が確立していないため、読み取りのみ使用できます。security_probe の「Read」で暗号化を再試行できます。</div>';
+  if(ss.phase==='lost') return '<div class="banner ng"><span class="grow">接続が切れ、再接続できませんでした。表示中の値は切断前のものです。</span><button data-act="reconnect">再接続</button><button data-act="close">閉じる</button></div>';
+  return `<div class="banner"><span class="grow">接続が切れました。${ss.retry ? `自動で再接続しています（${ss.retry}）` : '再接続しています'}。表示中の値は切断前のものです。</span></div>`;
+}
+
+function isAdv(){
+  return st.view!==null && !!st.devices[st.view] && !V();
+}
+function spark(h){
+  const W=160, H=32, lo=-95, hi=-30, n=Math.max(h.length-1,1);
+  const pts = h.map((v,k) => `${(k/n*W).toFixed(1)},${(H-2-(v-lo)/(hi-lo)*(H-4)).toFixed(1)}`).join(' ');
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>`;
+}
+function rssiNote(d){
+  const age = Math.max(0, Math.round((Date.now()-d.seen)/1000));
+  return `直近 ${d.hist.length} 回で ${Math.min(...d.hist)}〜${Math.max(...d.hist)} dBm、最終受信 ${age} 秒前`;
+}
+function advHTML(i){
+  const d = st.devices[i], w = WORLD[d.addr];
+  const conn = `<button class="pri" data-act="connect" data-i="${i}">接続</button>`, back = '';
+  const flags = ADV_FLAGS.filter((_, k) => w.err & (1 << k));
+  const none = '<span class="note">アドバタイズされていません</span>';
+  return `<div class="adv">
+    <div class="adv-head"><div><div class="k">接続せずに確認できる情報（アドバタイズ）</div><h3 class="mono">${d.name}</h3></div><div class="file">${back}${conn}</div></div>
+    <dl class="kv">
+      <dt>RSSI</dt><dd><span class="rssi mono" id="advRssi">${d.rssi} dBm</span><span id="advSpark">${spark(d.hist)}</span><span class="note" id="advNote">${rssiNote(d)}</span></dd>
+      <dt>アドレス</dt><dd><span class="mono">${d.addr}</span><span class="note">macOS では MAC アドレスの代わりに、OS が割り当てた UUID が表示されます。Windows では MAC アドレスが表示されます。</span></dd>
+      <dt>接続</dt><dd>${d.connectable ? '接続可能' : '接続不可（ビーコンのみ）'}</dd>
+      <dt>TX Power</dt><dd>${d.tx===null ? none : `<span class="mono">${d.tx} dBm</span>`}</dd>
+      <dt>Service UUID</dt><dd>${d.svc.length ? d.svc.map(u => `<span class="mono">${u}</span>${u===DIAG ? '<span class="note">diagnostics</span>' : ''}`).join('') : none}</dd>
+      <dt>firmware</dt><dd><span class="mono">${w.fw}</span><span class="note">Manufacturer data から読み取り</span></dd>
+      <dt>状態</dt><dd>${flags.length ? flags.map(f => `<span class="ng">${f}</span>`).join('<br>') : '正常'}</dd>
+      <dt>Manufacturer data</dt><dd><span class="mono">0x02E5（Espressif）: ${mfrBytes(d)}</span><span class="note">形式（firmware への提案）: [0] 形式バージョン、[1–3] firmware のメジャー・マイナー・パッチ、[4] 状態フラグ（bit0 前回の起動がエラーで終了、bit1 ロールバック後）</span></dd>
+      <dt>Service data</dt><dd>${none}</dd>
+    </dl>
+    ${st.lastRec[d.addr] ? (() => { const lr = st.lastRec[d.addr], n = lr.diag.hist.temperature.length;
+      return `<div class="lastrec"><span>前回の接続の記録: ${hms(lr.diag.t0)}〜${hms(lr.end)}（${n} 行）。次に接続するまで保存できます。</span><span class="grow"></span><span id="lastmsg"></span>${dl==='ok' ? `<button data-act="csv-last" data-addr="${d.addr}">CSV で保存</button>` : ''}</div>`; })() : ''}
+    <p class="note">値はサンプルです。firmware と状態は、上の提案形式で firmware がアドバタイズに載せる前提です（未実装）。接続中のデバイスは通常アドバタイズを停止するため、接続後はこの情報が更新されません。</p>
+  </div>`;
+}
+
+// ---------- sessions: one per connected device ----------
+const V = () => { const d = st.devices[st.view]; return d ? st.sess[d.addr] || null : null; };  // session of the device being viewed
+const sessOf = i => { const d = st.devices[i]; return d ? st.sess[d.addr] || null : null; };
+const devOf = ss => st.devices.find(d => d.addr===ss.addr);
+const idxOf = ss => st.devices.findIndex(d => d.addr===ss.addr);
+const viewing = ss => !!ss && ss===V();
+// A background device must not re-render the screen of the one being viewed (typed values would be lost).
+const refresh = ss => { renderBar(); if(viewing(ss)) renderBody(); };
+const canWrite = (ss = V()) => !!ss && ss.phase==='connected' && !!ss.secure;
+const setMsg = (ss, name, m) => { ss.rowMsg[name] = m; if(!viewing(ss)) return; const el = $('msg-'+name); if(el){ el.className = `msg ${m[0]}`; el.textContent = m[1]; } };
+const settingOf = (ss, n) => WORLD[ss.addr].settings.find(x => x.name===n);
+function newSession(d){
+  const ss = {addr:d.addr, phase:'idle', secure:null, diag:null, dev:null, sub:{}, upd:{}, rowMsg:{}, hexMode:{}, confirmReset:false,
+    ota:{file:null, size:0, state:'idle', sent:0, t0:0, msg:''}, extra:false, extras:[], zoom:null, csvMsg:null, timer:null, retry:null, t0:Date.now()};
+  ss.log = (t, c, l) => log(t, c, l, ss.t0, d.addr);
+  ss.debug = t => ss.log(t, '', 'debug');
+  return ss;
+}
+const stateText = s => s.phase==='connected' ? '接続中' : s.retry ? `再接続中（${s.retry}）` : s.phase==='lost' ? '再接続できませんでした' : s.diag ? '再接続しています…' : '接続しています…';
+const discBtn = s => s.phase==='lost' ? `<button data-close="${s.addr}">閉じる</button>` : `<button data-disc="${s.addr}" ${otaActive(s) ? 'disabled' : ''}>切断</button>`;
+
+async function scan(){
+  st.scanning = true; render(); say('スキャン中…'); log('scan(timeout=3s)');
+  await wait(1200);
+  // Devices with a session stay listed (a connected peripheral does not advertise); the rest come from this scan.
+  const viewAddr = st.devices[st.view]?.addr, keep = st.devices.filter(d => st.sess[d.addr]);
+  const found = mode('scanMode')==='found' ? DEVICES.filter(d => !keep.some(k => k.addr===d.addr)).map(d => ({...d, hist:[d.rssi], seen:Date.now()})) : [];
+  st.devices = DEVICES.map(d => keep.find(k => k.addr===d.addr) || found.find(f => f.addr===d.addr)).filter(Boolean);
+  st.view = viewAddr ? st.devices.findIndex(d => d.addr===viewAddr) : null; if(st.view<0) st.view = null;
+  st.scanned = true; st.scanning = false;
+  if(found.length){ log(`→ ${found.length} 台検出`, 's'); say(`${found.length} 台のデバイスが見つかりました`); }
+  else { log('→ 0 台', 'w', 'warn'); say('デバイスが見つかりませんでした。電源と距離を確認してください'); }
+  render();
+}
+
+// opt.auto: started by the app (auto-reconnect, OTA reboot), so the view and tab are left alone.
+async function connect(i, opt = {}){
+  const d = st.devices[i]; if(!d) return null;
+  let ss = st.sess[d.addr];
+  if(ss && (ss.phase==='connecting' || ss.phase==='connected')) return ss;
+  if(!ss){ ss = st.sess[d.addr] = newSession(d); delete st.lastRec[d.addr]; }  // the previous record is kept only until the next connection
+  if(!opt.auto){ st.view = i; st.tab = 'diag'; }
+  ss.phase = 'connecting'; refresh(ss);
+  if(viewing(ss)) say(`${d.name} に接続しています…`);
+  ss.log(`connect(${d.name})`);
+  await wait(800);
+  if(st.sess[d.addr]!==ss) return null;  // closed while connecting
+  ss.log('→ connected', 's');
+  // Keep the per-device copies across a reconnect (written bytes, last value) so the table never shows an empty value.
+  ss.extra = mode('extraMode')==='yes';
+  ss.extras = ss.extra ? EXTRA.map(x => ss.extras.find(o => o.id===x.id) || {...x, cur:x.hex({uptime:0})}) : [];
+  const xs = ss.extras, xsvc = xs.filter(x => !x.svc).length;
+  ss.log(`discover() → ${4+xsvc} service / ${19+xs.length} characteristic`, 's');
+  xs.forEach(x => ss.log(`プロファイルに無い characteristic ${x.uuid}${x.svc ? `（service ${x.svc}）` : `（未定義の service ${x.svcUuid}）`}。生の値のみ表示します`, 'w', 'warn'));
+  Object.entries(SVC_UUID).forEach(([n,u]) => ss.debug(`service ${n} ${u}`));
+  xs.filter(x => !x.svc).forEach(x => ss.debug(`service （未定義） ${x.svcUuid}`));
+  ss.log('read(security_probe)  ※暗号化必須');
+  await wait(400);
+  if(st.sess[d.addr]!==ss) return null;
+  ss.secure = mode('encMode')==='ok';
+  if(ss.secure) ss.log('→ ペアリング完了、暗号化確立', 's'); else ss.log('→ ATT 0x0F Insufficient Encryption。読み取りのみで続行します', 'e');
+  const w = WORLD[d.addr]; if(w.booted) w.boots++;
+  const vals = {temperature:27.31, reset_reason:w.booted ? 3 : 1, uptime:w.booted ? 2 : 5231, free_heap:183424, firmware_version:w.fw, chip_revision:4, boot_count:w.boots, rssi:d.rssi, ota_state:0, ota_bytes:0};
+  w.booted = false;
+  const again = !!ss.diag;
+  // A reconnect keeps the history (the gap while disconnected stays as missing samples) and the Notify choices.
+  if(again) Object.assign(ss.diag, vals);
+  else { ss.diag = {...vals, t0:Date.now()}; ss.diag.hist = {temperature:[vals.temperature], rssi:[vals.rssi], free_heap:[vals.free_heap], uptime:[vals.uptime], ota_state:[0]}; }
+  ss.dev = {temperature:vals.temperature, rssi:vals.rssi, free_heap:vals.free_heap, uptime:vals.uptime};
+  if(!again){ ss.sub = {}; NOTIFY.forEach(n => ss.sub[n] = notifyDefault(n)); }
+  xs.filter(x => x.props.includes('Notify')).forEach(x => { if(ss.sub[x.id]===undefined) ss.sub[x.id] = notifyDefault(x.id); });
+  const now = Date.now();
+  CHARS.forEach(c => { if(c.acc!=='W') ss.upd[c.name] = {how:'Read', t:now}; });
+  xs.forEach(x => { x.cur = x.hex(ss.dev); ss.upd[x.id] = {how:'Read', t:now}; });
+  const subs = Object.keys(ss.sub).filter(n => ss.sub[n]);
+  ss.log(`subscribe(${subs.map(n => ss.extras.find(x => x.id===n)?.uuid || n).join(', ') || 'なし'})`);
+  ss.phase = 'connected'; ss.rowMsg = {}; ss.confirmReset = false;
+  refresh(ss);
+  if(viewing(ss)) say(ss.secure ? `${d.name} に接続しました` : `${d.name} に接続しましたが、暗号化を確立できませんでした。読み取りのみ使用できます`);
+  if(!ss.timer) ss.timer = setInterval(() => tick(ss), 1000);
+  return ss;
+}
+
+// Disconnect the user asked for: the session ends and nothing reconnects.
+function disconnect(ss){
+  if(!ss) return;
+  clearInterval(ss.timer);
+  if(ss.rec?.on){ ss.rec.on = false; ss.log(`自動記録を停止: ${ss.rec.file}（${ss.rec.rows} 行）`); }
+  if(ss.diag) st.lastRec[ss.addr] = {diag:ss.diag, name:devOf(ss)?.name || 'device', end:Date.now()};
+  ss.log(ss.phase==='lost' ? '閉じる' : 'disconnect()');
+  delete st.sess[ss.addr];
+  if(viewing(ss) || st.devices[st.view]?.addr===ss.addr) say('切断しました');
+  render();
+}
+// Disconnect the user did not ask for. Unless the caller handles it (OTA reboot), the app tries to reconnect.
+function linkLost(ss, reason, opt = {}){
+  ss.phase = 'reconnecting'; ss.secure = null; ss.confirmReset = false;
+  ss.log(`→ 切断（${reason}）`, 'w', 'warn');
+  if(viewing(ss)) say(`接続が切れました（${reason}）`);
+  refresh(ss);
+  if(!opt.noAuto) autoReconnect(ss);
+}
+const RETRY = 3;
+async function autoReconnect(ss){
+  for(let k=1; k<=RETRY; k++){
+    if(st.sess[ss.addr]!==ss) return false;
+    ss.retry = `${k}/${RETRY}`; ss.phase = 'reconnecting'; refresh(ss);
+    ss.log(`自動再接続 ${k}/${RETRY}`);
+    await wait(1000*k);  // back off a little more each time (shortened in the prototype)
+    if(st.sess[ss.addr]!==ss) return false;  // the user closed it meanwhile
+    if(mode('reconMode')==='fail'){ ss.log('→ アドバタイズが見つかりません', 'w', 'warn'); continue; }
+    ss.retry = null;
+    const r = await connect(idxOf(ss), {auto:true});
+    if(r){ ss.log('→ 再接続しました', 's'); if(viewing(ss)) say(`${devOf(ss).name} に再接続しました`); return true; }
+  }
+  if(st.sess[ss.addr]!==ss) return false;
+  ss.retry = null; ss.phase = 'lost'; clearInterval(ss.timer); ss.timer = null;
+  if(ss.rec?.on){ ss.rec.on = false; ss.log(`自動記録を停止: ${ss.rec.file}（${ss.rec.rows} 行）`); }
+  ss.log(`→ ${RETRY} 回試しましたが再接続できませんでした`, 'e');
+  if(viewing(ss)) say('再接続できませんでした。電源と距離を確認してください');
+  refresh(ss);
+  return false;
+}
+
+function tick(ss){
+  const d = ss.diag, v = ss.dev, now = Date.now();
+  if(ss.phase!=='connected'){
+    // Disconnected: nothing arrives, so the history records missing samples and stays aligned with wall time.
+    ['temperature','rssi','free_heap','uptime','ota_state'].forEach(k => d.hist[k].push(null));
+  } else {
+    v.uptime += 1; v.temperature = Math.round((v.temperature + (Math.random()-.5)*.5)*100)/100;
+    v.rssi = Math.max(-90, Math.min(-35, v.rssi + Math.round((Math.random()-.5)*4)));
+    v.free_heap += Math.round((Math.random()-.5)*2048);
+    // Only subscribed characteristics deliver; an unsubscribed one keeps its last value and leaves a gap in the history.
+    LIVE.forEach(k => { if(ss.sub[k]){ d[k] = v[k]; ss.upd[k] = {how:'Notify', t:now}; ss.debug(`notify ${k} ← ${wireOf(k, d)}`); } });
+    ['temperature','rssi','free_heap','uptime'].forEach(k => d.hist[k].push(ss.sub[k] ? d[k] : null));
+    d.hist.ota_state.push(d.ota_state);
+    ss.extras.forEach(x => { if(ss.sub[x.id]){ x.cur = x.hex(v); ss.upd[x.id] = {how:'Notify', t:now}; ss.debug(`notify ${x.uuid} ← ${x.cur}`); } });
+  }
+  if(ss.rec?.on){ ss.rec.rows++; ss.rec.last = now; if(ss.rec.rows % 60===0) ss.debug(`自動記録 ${ss.rec.file} ← ${ss.rec.rows} 行`); }
+  if(viewing(ss) && st.tab==='diag' && !isAdv()){ if(ss.zoom) zoomAppend(); else updateDiag(); const ri = $('recinfo'); if(ri) ri.textContent = recInfo(ss); }
+}
+
+async function applySetting(name){
+  const ss = V(), el = $('in-'+name); if(!ss || !el || !canWrite(ss)) return;
+  const s = settingOf(ss, name);
+  let v, wire, hexIn = null;
+  if(ss.hexMode[name]){
+    // Hex is the test path: the bytes go out even when their length does not match the type, so the firmware's rejection can be checked.
+    const p = parseHex(el.value, 512);
+    if(p.err){ setMsg(ss, name, ['ng', p.err]); return; }
+    hexIn = p.bytes; wire = hexBytes(hexIn);
+    ss.log(`write(${name}, hex ${wire})  ※暗号化必須`);
+  } else {
+    if(s.kind!=='enum' && el.value===''){ setMsg(ss, name, ['ng', '値を入力してください']); return; }
+    v = s.kind==='enum' ? +el.value : s.kind==='num' ? Number(el.value) : el.value;
+    if(s.kind==='text' && new TextEncoder().encode(v).length > s.max){ setMsg(ss, name, ['ng', `${s.max} バイト以内で入力してください`]); return; }
+    wire = encodeSetting(s, v);
+    ss.log(`write(${name}, ${s.kind==='enum' ? s.opts[v] : v})  ※暗号化必須`);
+  }
+  ss.debug(`write ${name} → ${wire}`);
+  setMsg(ss, name, ['', '書き込んでいます…']);
+  await wait(300);
+  if(ss.phase!=='connected'){ setMsg(ss, name, ['ng', '書き込み中に切断されました']); return; }
+  if(!ss.secure){ ss.log('→ ATT 0x0F Insufficient Encryption', 'e'); setMsg(ss, name, ['ng', '書き込みに失敗しました（ATT 0x0F Insufficient Encryption）']); return; }
+  if(hexIn){
+    const n = byteLen(s), b = hexIn;
+    if(n ? b.length!==n : b.length > s.max){ ss.log('→ ATT 0x0D Invalid Attribute Value Length', 'e'); setMsg(ss, name, ['ng', `書き込みに失敗しました（ATT 0x0D Invalid Attribute Value Length）。${b.length} バイトを送信しました（${n ? `${n} バイト固定` : `最大 ${s.max} バイト`}）`]); return; }
+    if(s.kind==='text'){ try { v = new TextDecoder('utf-8', {fatal:true}).decode(b); } catch(e){ ss.log('→ ATT 0x13 Value Not Allowed', 'e'); setMsg(ss, name, ['ng', '書き込みに失敗しました（ATT 0x13 Value Not Allowed）。UTF-8 として正しくないバイト列です']); return; } }
+    else if(name==='temperature_threshold'){ const u = leUint(b); v = (u >= 0x8000 ? u - 0x10000 : u) / 100; }
+    else v = leUint(b);
+  }
+  // Hex can carry values the typed input never produces; the fake firmware rejects an enum outside its options.
+  if(s.kind==='enum' && !(v < s.opts.length)){ ss.log('→ ATT 0x13 Value Not Allowed', 'e'); setMsg(ss, name, ['ng', `書き込みに失敗しました（ATT 0x13 Value Not Allowed）。${name} は 0〜${s.opts.length-1} のみ受け付けます`]); return; }
+  s.value = v; ss.log('→ ok, read で再取得', 's'); setMsg(ss, name, ['ok', '書き込みました']);
+  ss.upd[name] = {how:'Write → Read', t:Date.now()};
+  if(!viewing(ss)) return;
+  const cur = $('v-'+name); if(cur) cur.textContent = curText(s);
+  const raw = $('r-'+name); if(raw) raw.textContent = rawSetting(s);
+  if(ss.hexMode[name] && $('in-'+name)) $('in-'+name).placeholder = encodeSetting(s, s.value);
+  const u = $('u-'+name); if(u) u.textContent = updText(name);
+  if(name==='temperature_threshold') updateDiag();
+}
+
+// Raw write for a characteristic the profile does not describe: the bytes go out exactly as typed.
+async function applyHex(id){
+  const ss = V(), el = $('in-'+id); if(!ss || !el || !canWrite(ss)) return;
+  const x = ss.extras.find(e => e.id===id); if(!x) return;
+  const p = parseHex(el.value, 512);
+  if(p.err){ setMsg(ss, id, ['ng', p.err]); return; }
+  const bytes = hexBytes(p.bytes), n = p.bytes.length;
+  ss.log(`write(${x.uuid}, ${n} B)`); ss.debug(`write ${x.uuid} → ${bytes}`);
+  setMsg(ss, id, ['', '書き込んでいます…']);
+  await wait(300);
+  if(ss.phase!=='connected'){ setMsg(ss, id, ['ng', '書き込み中に切断されました']); return; }
+  x.data = bytes; x.cur = bytes; ss.upd[id] = {how:'Write → Read', t:Date.now()}; ss.log('→ ok, read で再取得', 's'); setMsg(ss, id, ['ok', '書き込みました']);
+  if(viewing(ss)) updateDiag();
+}
+
+const MAGIC = 'AD DE';  // 0xDEAD, little-endian
+function resetHex(){
+  const ss = V(); if(!canWrite(ss)) return;
+  const p = parseHex($('in-factory_reset')?.value || '', 512);
+  if(p.err){ setMsg(ss, 'factory_reset', ['ng', p.err]); return; }
+  const wire = hexBytes(p.bytes);
+  // Only the magic value actually wipes the device, so only it asks for confirmation first.
+  if(wire===MAGIC){ ss.confirmReset = true; $('resetctl').innerHTML = resetCtl(); return; }
+  factoryReset(wire);
+}
+async function factoryReset(wire = MAGIC){
+  const ss = V(); if(!canWrite(ss)) return;
+  ss.confirmReset = false; const rc = $('resetctl'); if(rc) rc.innerHTML = resetCtl();
+  ss.log(wire===MAGIC ? 'write(factory_reset, 0xDEAD)  ※暗号化必須' : `write(factory_reset, hex ${wire})  ※暗号化必須`); ss.debug(`write factory_reset → ${wire}`);
+  setMsg(ss, 'factory_reset', ['', '書き込んでいます…']); await wait(300);
+  if(ss.phase!=='connected') return;
+  const n = wire.split(' ').length;
+  if(n!==2){ ss.log('→ ATT 0x0D Invalid Attribute Value Length', 'e'); setMsg(ss, 'factory_reset', ['ng', `書き込みに失敗しました（ATT 0x0D Invalid Attribute Value Length）。${n} バイトを送信しました`]); return; }
+  if(wire!==MAGIC){ ss.log('→ ATT 0x13 Value Not Allowed', 'e'); setMsg(ss, 'factory_reset', ['ng', '書き込みに失敗しました（ATT 0x13 Value Not Allowed）。初期化されていません']); return; }
+  ss.log('→ ok（デバイス再起動）', 's');
+  const w = WORLD[ss.addr]; w.settings = SETTINGS.map(s => ({...s})); w.booted = true;
+  linkLost(ss, 'factory_reset による再起動');
+}
+
+// Manual Read: fetch the device's current value regardless of subscription.
+async function readChar(n){
+  const ss = V(); if(!ss || ss.phase!=='connected') return;
+  const x = ss.extras.find(e => e.id===n), label = x ? x.uuid : n;
+  ss.log(`read(${label})${n==='security_probe' ? '  ※暗号化必須' : ''}`);
+  await wait(150);
+  if(ss.phase!=='connected') return;
+  if(n==='security_probe'){
+    // Reading the probe again is how macOS gets another chance to pair.
+    ss.secure = mode('encMode')==='ok';
+    if(!ss.secure){ ss.log('→ ATT 0x0F Insufficient Encryption', 'e'); ss.upd[n] = {how:'Read 失敗', t:Date.now()}; if(viewing(ss)) updateDiag(); return; }
+    ss.log('→ ペアリング完了、暗号化確立。書き込みを使用できます', 's'); ss.upd[n] = {how:'Read', t:Date.now()};
+    refresh(ss); if(viewing(ss)) say('暗号化を確立しました。書き込みを使用できます'); return;
+  }
+  if(x) x.cur = x.hex(ss.dev);
+  else if(LIVE.includes(n)) ss.diag[n] = ss.dev[n];
+  ss.upd[n] = {how:'Read', t:Date.now()};
+  const sv = settingOf(ss, n);
+  const wire = x ? x.cur : sv && sv.kind!=='const' ? encodeSetting(sv, sv.value) : wireOf(n, ss.diag);
+  ss.log(`→ ${x ? wire : (CHARS.find(c => c.name===n)?.val?.(ss.diag) ?? curText(sv))}`, 's'); ss.debug(`read ${label} ← ${wire}`);
+  if(viewing(ss)) updateDiag();
+}
+function toggleNotify(n){
+  const ss = V(); if(!ss || ss.phase!=='connected') return;
+  const x = ss.extras.find(e => e.id===n), label = x ? x.uuid : n;
+  ss.sub[n] = !ss.sub[n]; rememberNotify(n, ss.sub[n]);
+  ss.log(ss.sub[n] ? `subscribe(${label})` : `unsubscribe(${label})`);
+  ss.debug(`write CCCD ${label} → ${ss.sub[n] ? '01 00' : '00 00'}`);
+  const b = document.querySelector(`button[data-act="notify"][data-name="${n}"]`);
+  if(b){ b.setAttribute('aria-pressed', String(ss.sub[n])); b.textContent = `Notify ${ss.sub[n] ? 'ON' : 'OFF'}`; b.title = togTitle(ss.sub[n]); }
+  updateDiag();
+}
+
+// States in which the OTA flow owns the connection (transfer, then the post-reboot reconnect).
+const otaActive = (ss = V()) => !!ss && ['running','rebooting','reconnecting'].includes(ss.ota.state);
+const STEP_LABELS = ['転送', 'デバイス側の検証', '再起動', '再接続', 'バージョン確認'];
+const freshSteps = () => STEP_LABELS.map(label => ({label, st:'', note:''}));
+const setStep = (ss, i, stt, note='') => { Object.assign(ss.ota.steps[i], {st:stt, note}); if(viewing(ss) && st.tab==='ota') renderBody(); };
+// Read the version an ESP-IDF app image carries: esp_app_desc_t follows the image + segment headers at 0x20
+// (magic 0xABCD5432), with the 32-byte version string 16 bytes in.
+async function imageVersion(f){
+  try {
+    const b = new Uint8Array(await f.slice(0, 0x50).arrayBuffer());
+    if(b.length < 0x50 || leUint(b.slice(0x20, 0x24))!==0xABCD5432) return null;
+    const v = b.slice(0x30, 0x50), end = v.indexOf(0);
+    return new TextDecoder().decode(end<0 ? v : v.slice(0, end)) || null;
+  } catch(e){ return null; }
+}
+async function otaStart(){
+  const ss = V(); if(!canWrite(ss)) return;
+  const o = ss.ota; o.state='running'; o.sent=0; o.ticks=0; o.t0=performance.now(); o.msg=''; o.steps = freshSteps(); o.steps[0].st = 'run';
+  const om = mode('otaMode');
+  if(!ss.sub.ota_status){ ss.sub.ota_status = true; ss.otaSub = true; ss.log('subscribe(ota_status)  ※OTA の進行確認に必要なため、OTA の間だけ購読'); }
+  ss.log(`write(ota_control, START size=${o.size})  ※暗号化必須`);
+  refresh(ss);
+  await wait(300);
+  ss.log('→ ota_status state=1 (IN_PROGRESS)', 's');
+  const chunk = 200, perTick = Math.round(BPS*SPEED*0.1);
+  while(o.state==='running'){
+    await wait(100);
+    if(o.state!=='running') break;
+    o.sent = Math.min(o.size, o.sent + perTick); ss.diag.ota_state=1; ss.diag.ota_bytes=o.sent;
+    if(++o.ticks % 10===0) ss.debug(`ota_data ×${Math.ceil(o.sent/chunk)} (${o.sent} / ${o.size} B)`);
+    if(om==='drop' && o.sent >= o.size*0.4){
+      o.state='error'; o.msg=`${(o.sent/1024).toFixed(0)} KB を送信したところで接続が切れました。再接続後に、最初からやり直してください`;
+      ss.log(`ota_data ×${Math.round(o.sent/chunk)}`); o.steps[0].st='ng'; o.steps[0].note='40% で切断';
+      otaUnsub(ss); linkLost(ss, 'OTA 中の切断'); return;
+    }
+    if(o.sent>=o.size){
+      ss.log(`ota_data ×${Math.ceil(o.size/chunk)} 送信完了`); ss.log('write(ota_control, FINISH)'); o.steps[0].st='ok'; o.steps[1].st='run'; await wait(400);
+      if(om==='verify'){ o.state='error'; o.steps[1].st='ng'; o.steps[1].note='ota_status state=3'; o.msg='デバイス側の検証に失敗しました（ota_status state=3 ERROR）'; ss.diag.ota_state=3; ss.log('→ ota_status state=3 (ERROR)','e'); otaUnsub(ss); refresh(ss); return; }
+      o.steps[1].st='ok'; ss.diag.ota_state=2; ss.log('→ ota_status state=2 (SUCCESS)','s'); refresh(ss);
+      await wait(600); otaReboot(ss);
+      return;
+    }
+    if(viewing(ss) && st.tab==='ota') renderBody();
+  }
+}
+// After SUCCESS the device reboots: wait for it to advertise again, reconnect, and compare firmware_version.
+async function otaReboot(ss){
+  const o = ss.ota, d = devOf(ss), w = WORLD[ss.addr], before = w.fw, bm = mode('bootMode');
+  o.state = 'rebooting'; o.msg = 'デバイスが再起動しています。再接続を待っています…';
+  linkLost(ss, 'OTA 完了後の再起動', {noAuto:true});
+  setStep(ss, 2, 'run');
+  ss.log(`再起動を待機（最大 30 秒）。${d.name} のアドバタイズを探します`);
+  await wait(bm==='lost' ? 3000 : 1500);
+  if(st.sess[ss.addr]!==ss) return;
+  if(bm==='lost'){
+    o.state = 'lost'; o.msg = '30 秒以内にデバイスが見つかりませんでした。電源を入れ直し、シリアルログで起動状態を確認してください';
+    setStep(ss, 2, 'ng', 'アドバタイズが見つからない'); setStep(ss, 3, 'ng', '未実施'); setStep(ss, 4, 'ng', '未実施');
+    ss.phase = 'lost'; clearInterval(ss.timer); ss.timer = null;
+    ss.log('→ 30 秒以内に再検出できませんでした', 'e'); refresh(ss); if(viewing(ss)) say('OTA 後にデバイスが戻ってきませんでした'); return;
+  }
+  w.fw = bm==='new' ? (o.expect || '0.9.0') : before; w.booted = true; w.err = bm==='rollback' ? (w.err | 2) : 0;
+  ss.log(`→ ${d.name} を再検出`, 's'); ss.debug(`adv ${d.name} mfr=${mfrText(d)}`);
+  setStep(ss, 2, 'ok'); setStep(ss, 3, 'run');
+  o.state = 'reconnecting'; o.msg = '再接続しています…';
+  const r = await connect(idxOf(ss), {auto:true});
+  if(!r){ o.state = 'lost'; o.msg = '再接続できませんでした'; setStep(ss, 3, 'ng'); otaUnsub(ss); refresh(ss); return; }
+  setStep(ss, 3, 'ok');
+  const after = ss.diag.firmware_version;
+  ss.log(`read(firmware_version) → ${after}`);
+  if(o.expect && after===o.expect){ o.state = 'verified'; setStep(ss, 4, 'ok', `${before} → ${after}（ファイルと一致）`); o.msg = `新しい firmware ${after} で起動しました`; ss.log(`→ バージョン確認 OK: ${before} → ${after}`, 's'); }
+  else if(!o.expect && after!==before){ o.state = 'verified'; setStep(ss, 4, 'ok', `${before} → ${after}（ファイルのバージョンが不明なため、変化のみ確認）`); o.msg = `firmware が ${after} に変わりました`; ss.log(`→ バージョン変化: ${before} → ${after}`, 's'); }
+  else if(after===before){ o.state = 'rollback'; setStep(ss, 4, 'ng', `${after} のまま${o.expect ? `（期待値 ${o.expect}）` : ''}`); o.msg = `旧 firmware ${after} で起動しています。新しいイメージの起動に失敗し、ロールバックした可能性があります`; ss.log(`→ firmware_version が ${after} のまま（ロールバックの可能性）`, 'w', 'warn'); }
+  else { o.state = 'rollback'; setStep(ss, 4, 'ng', `${before} → ${after}（期待値 ${o.expect}）`); o.msg = `期待と異なる firmware ${after} で起動しています`; ss.log(`→ 期待値 ${o.expect} と不一致: ${after}`, 'w', 'warn'); }
+  otaUnsub(ss); refresh(ss); if(viewing(ss)) say(o.state==='verified' ? 'OTA が完了し、新しい firmware を確認しました' : 'OTA 後の firmware が期待と異なります');
+}
+// Drop the subscription OTA added for itself once the flow ends.
+const otaUnsub = ss => { if(!ss.otaSub) return; ss.otaSub = false; ss.sub.ota_status = notifyDefault('ota_status'); if(!ss.sub.ota_status && ss.phase==='connected') ss.log('unsubscribe(ota_status)  ※OTA 終了'); };
+function otaCancel(){
+  const ss = V(); if(!ss) return; const o = ss.ota; if(o.state!=='running') return;
+  o.state='error'; o.msg='キャンセルしました。デバイスは待機状態に戻ります'; o.steps[0].st='ng'; o.steps[0].note='キャンセル';
+  ss.log('write(ota_control, ABORT)'); ss.log('→ ota_status state=0 (IDLE)','s'); ss.diag.ota_state=0; otaUnsub(ss); refresh(ss);
+}
+
+$('scan').onclick = scan;
+const sessFromBtn = b => b.dataset.disc!==undefined ? st.sess[b.dataset.disc] : b.dataset.close!==undefined ? st.sess[b.dataset.close] : null;
+$('conninfo').addEventListener('click', e => { const b = e.target.closest('button'); const s = b && sessFromBtn(b); if(s) disconnect(s); });
+const KEY = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘\\' : 'Ctrl+\\';
+$('openSide').dataset.tip = `一覧を固定する\n${KEY}`;
+let peekTimer = null;
+const peek = on => {
+  clearTimeout(peekTimer);
+  if(on){ if(!st.side) $('split').classList.add('peek'); }
+  else peekTimer = setTimeout(() => $('split').classList.remove('peek'), 250);
+};
+['openSide','side'].forEach(id => {
+  $(id).addEventListener('mouseenter', () => peek(true));
+  $(id).addEventListener('mouseleave', () => peek(false));
+});
+const toggleSide = () => { st.side = !st.side; renderBar(); (st.side ? $('closeSide') : $('openSide')).focus({preventScroll:true}); };
+$('openSide').onclick = toggleSide;
+$('closeSide').onclick = toggleSide;
+document.addEventListener('keydown', e => {
+  if((e.metaKey || e.ctrlKey) && e.key==='\\'){ e.preventDefault(); toggleSide(); return; }
+  if(e.key==='Escape' && st.zoom){ st.zoom = null; renderBody(); return; }
+  const z = e.target.closest?.('[data-zoom]');
+  if(z && (e.key==='Enter' || e.key===' ')){ e.preventDefault(); st.zoom = z.dataset.zoom; renderBody(); }
+});
+$('devs').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if(b){ const s = sessFromBtn(b); if(s) disconnect(s); else if(b.dataset.i!==undefined) connect(+b.dataset.i); return; }
+  const li = e.target.closest('li[data-view]'); if(!li) return;
+  st.view = +li.dataset.view; render();
+});
+$('devs').addEventListener('keydown', e => {
+  const li = e.target.closest('li[data-view]');
+  if(!li || e.target!==li || (e.key!=='Enter' && e.key!==' ')) return;
+  e.preventDefault(); st.view = +li.dataset.view; render(); $('devs').querySelector(`li[data-view="${li.dataset.view}"]`)?.focus();
+});
+// Passive scanning keeps running: RSSI of advertising devices keeps updating.
+const advTimer = setInterval(() => {
+  if(st.scanning) return;
+  st.devices.forEach((d,i) => {
+    if(sessOf(i)) return;  // a connected peripheral normally stops advertising
+    d.rssi = Math.max(-95, Math.min(-35, d.rssi + Math.round((Math.random()-.5)*4)));
+    d.hist.push(d.rssi); if(d.hist.length>30) d.hist.shift(); d.seen = Date.now();
+    log(`adv rssi=${d.rssi} dBm${d.tx!==null ? ` tx=${d.tx} dBm` : ''} mfr=${mfrText(d)}`, '', 'debug', null, d.addr);
+    const m = document.querySelector(`.devs li[data-view="${i}"] .m`); if(m) m.textContent = `${d.rssi} dBm`;
+    if(isAdv() && st.view===i && $('advRssi')){
+      $('advRssi').textContent = `${d.rssi} dBm`; $('advSpark').innerHTML = spark(d.hist); $('advNote').textContent = rssiNote(d);
+    }
+  });
+}, 1000);
+document.querySelector('.tabs').onclick = e => { const t=e.target.closest('button'); if(!t) return; st.tab=t.dataset.tab; render(); };
+$('body').addEventListener('click', e => {
+  const ed = e.target.closest('[data-edit]');
+  if(ed){
+    if(st.zoom){ st.zoom = null; renderBody(); }
+    const el = $('in-'+ed.dataset.edit);
+    if(el){ el.scrollIntoView({block:'center', behavior:'smooth'}); el.focus({preventScroll:true}); }
+    return;
+  }
+  const z = e.target.closest('[data-zoom]');
+  if(z){ st.zoom = z.dataset.zoom; renderBody(); return; }
+  const b = e.target.closest('button[data-act]'); if(!b) return;
+  const a = b.dataset.act;
+  if(a==='unzoom'){ st.zoom = null; renderBody(); return; }
+  if(a==='csv'){ saveCSV(); return; }
+  if(a==='csv-last'){ saveCSV(st.lastRec[b.dataset.addr]); return; }
+  if(a==='autorec'){ toggleRec(V()); return; }
+  if(a==='apply') applySetting(b.dataset.name);
+  if(a==='apply-hex') applyHex(b.dataset.id);
+  if(a==='wmode'){ const n = b.dataset.name; st.hexMode[n] = b.dataset.mode==='hex'; if(n==='factory_reset') $('resetctl').innerHTML = resetCtl(); else $('wc-'+n).innerHTML = wctlHTML(setting(n)); $('in-'+n)?.focus(); }
+  else if(a==='reset-hex') resetHex();
+  else if(a==='read') readChar(b.dataset.name);
+  else if(a==='notify') toggleNotify(b.dataset.name);
+  else if(a==='reset' || a==='reset-no'){ st.confirmReset = a==='reset'; const rc = $('resetctl'); if(rc) rc.innerHTML = resetCtl(); }
+  else if(a==='reset-yes') factoryReset();
+  else if(a==='sample'){ Object.assign(st.ota,{file:'firmware-0.9.0.bin', size:1258291, expect:'0.9.0', state:'idle', sent:0, t0:0, msg:'', steps:null}); renderBody(); }
+  else if(a==='ota-start') otaStart();
+  else if(a==='ota-cancel') otaCancel();
+  else if(a==='connect') connect(+b.dataset.i);
+  else if(a==='reconnect'){ const s = V(); if(s){ s.phase = 'reconnecting'; s.timer = s.timer || setInterval(() => tick(s), 1000); autoReconnect(s); } }
+  else if(a==='close') disconnect(V());
+});
+$('body').addEventListener('change', e => {
+  if(e.target.id!=='pick' || !e.target.files[0]) return;
+  const f = e.target.files[0], o = st.ota;
+  Object.assign(o,{file:f.name, size:f.size, expect:null, state:'idle', sent:0, t0:0, msg:'', steps:null}); renderBody();
+  imageVersion(f).then(v => { if(o.file===f.name){ o.expect = v; renderBody(); } });
+});
+// Simulator: drop the link of the device being viewed, as if it went out of range.
+$('simDrop').onclick = () => { const s = V(); if(s && s.phase==='connected' && !otaActive(s)) linkLost(s, '電波が届かない'); };
+render();
+
+// --- BLE log pane
+const logMsg = t => { const el = $('logmsg'); el.textContent = t; clearTimeout(logMsg.t); logMsg.t = setTimeout(() => { el.textContent = ''; }, 3000); };
+const shownLines = () => [...logEl.children].filter(l => !l.hidden && LV_RANK[l.dataset.lv] <= LV_RANK[logEl.dataset.lv]);
+const logText = () => shownLines().map(l => l.textContent).join('\n') + '\n';
+try { const v = localStorage.getItem('ble-log-level'); if(v && LV[v]){ logEl.dataset.lv = v; $('loglv').value = v; } } catch(e){}
+try { const v = localStorage.getItem('ble-log-time'); if(v==='abs' || v==='rel') setLogTs(v); } catch(e){}
+document.addEventListener('change', e => { if(e.target.matches('select[data-ts]')) setLogTs(e.target.value); });
+$('logdev').onchange = e => { logDevSel = e.target.value; syncLogDev(); };
+$('loglv').onchange = e => { logEl.dataset.lv = e.target.value; logEl.scrollTop = logEl.scrollHeight; try { localStorage.setItem('ble-log-level', e.target.value); } catch(err){} };
+// ---------- bug report bundle ----------
+// Minimal zip writer (stored, no compression) so the report is one file with plain parts inside.
+const CRC_T = Array.from({length:256}, (_, n) => { let c = n; for(let k=0; k<8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+const crc32 = u8 => { let c = 0xFFFFFFFF; for(const b of u8) c = CRC_T[(c ^ b) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function makeZip(files){
+  const enc = new TextEncoder(), now = new Date();
+  const time = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+  const date = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+  const parts = [], central = []; let off = 0;
+  for(const f of files){
+    const name = enc.encode(f.name), data = typeof f.data==='string' ? enc.encode(f.data) : f.data, crc = crc32(data);
+    const lh = new DataView(new ArrayBuffer(30));
+    [[0,0x04034b50,4],[4,20,2],[6,0x0800,2],[8,0,2],[10,time,2],[12,date,2],[14,crc,4],[18,data.length,4],[22,data.length,4],[26,name.length,2],[28,0,2]]
+      .forEach(([o,v,n]) => n===4 ? lh.setUint32(o, v, true) : lh.setUint16(o, v, true));
+    const ch = new DataView(new ArrayBuffer(46));
+    [[0,0x02014b50,4],[4,20,2],[6,20,2],[8,0x0800,2],[10,0,2],[12,time,2],[14,date,2],[16,crc,4],[20,data.length,4],[24,data.length,4],[28,name.length,2],[30,0,2],[32,0,2],[34,0,2],[36,0,2],[38,0,4],[42,off,4]]
+      .forEach(([o,v,n]) => n===4 ? ch.setUint32(o, v, true) : ch.setUint16(o, v, true));
+    parts.push(new Uint8Array(lh.buffer), name, data); central.push(new Uint8Array(ch.buffer), name);
+    off += 30 + name.length + data.length;
+  }
+  const cdSize = central.reduce((a, b) => a + b.length, 0), end = new DataView(new ArrayBuffer(22));
+  [[0,0x06054b50,4],[8,files.length,2],[10,files.length,2],[12,cdSize,4],[16,off,4]].forEach(([o,v,n]) => n===4 ? end.setUint32(o, v, true) : end.setUint16(o, v, true));
+  return new Blob([...parts, ...central, new Uint8Array(end.buffer)], {type:'application/zip'});
+}
+// The report keeps every level, whatever the log pane currently shows, with both wall-clock and since-connect times.
+function fullLog(){
+  const a = st.devices[st.view]?.addr ?? '';
+  return [...logEl.children].filter(l => l.dataset.dev===a || l.dataset.dev==='').map(l => {
+    const at = +l.dataset.at, rel = l.dataset.t0===undefined ? '-' : `+${((at - l.dataset.t0)/1000).toFixed(3)}s`;
+    return `${isoLocal(at)} ${rel.padEnd(11)} ${LV[l.dataset.lv].padEnd(5)} ${(l.dataset.dev ? devName(l.dataset.dev) : 'scan').padEnd(15)} ${l.children[2].textContent}`;
+  }).join('\n') + '\n';
+}
+const mdCell = t => String(t ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ');
+function reportMD(memo){
+  const d = st.diag, dev = st.devices[st.connIdx], on = st.phase==='connected', L = [];
+  L.push('# BLE 不具合報告', '', `- 作成: ${isoLocal(Date.now())}`, '', '## 起きたこと・直前の操作', '', memo.trim() || '（未記入）', '');
+  L.push('## 環境', '', '- アプリ: ble-diag-console（振る舞い検証用の試作）', '- プロファイル: xiao-esp32c3.yml', `- OS / ブラウザ: ${navigator.userAgent}`, '');
+  L.push(`## デバイス（表示中、${on ? '接続中' : dev && st.sess[dev.addr] ? stateText(st.sess[dev.addr]) : '未接続'}）`, '');
+  const others = Object.values(st.sess).filter(s => s!==V()).map(s => `${devOf(s)?.name}（${stateText(s)}）`);
+  if(others.length) L.push(`- ほかに接続中のデバイス: ${others.join('、')}`, '');
+  if(dev && d){
+    L.push(`- 名前: ${dev.name}`, `- アドレス: ${dev.addr}`, `- 接続状態: ${on ? '接続中' : '切断'}`, `- 暗号化: ${on ? (st.secure ? '確立' : '未確立') : '-'}`,
+      `- firmware_version: ${d.firmware_version}`, `- RSSI: ${d.rssi} dBm`, `- 接続開始: ${isoLocal(d.t0)}`, '');
+    L.push('## Characteristic（保存時点の表示値）', '', '| characteristic | UUID | 値 | 生の値 | 最終更新 |', '| --- | --- | --- | --- | --- |');
+    CHARS.forEach(c => {
+      const sv = setting(c.name), val = c.val ? c.val(d) : sv && sv.kind!=='const' ? curText(sv) : '-';
+      const raw = c.raw ? c.raw(d) : sv && sv.kind!=='const' ? rawSetting(sv) : '';
+      L.push(`| ${c.name} | ${UUID[c.name]} | ${mdCell(val)} | ${mdCell(raw)} | ${mdCell(updText(c.name))} |`);
+    });
+    extras().forEach(x => L.push(`| （プロファイルに未定義） | ${x.uuid} | ${x.cur ?? ''} | ${x.props.join(', ')} | ${mdCell(updText(x.id))} |`));
+    L.push('');
+  } else L.push('表示中のデバイスに接続していません。', '');
+  const o = st.ota;
+  if(o.steps){
+    L.push('## 直近の OTA', '', `- ファイル: ${o.file}（${o.size} B、バージョン ${o.expect || '不明'}）`, `- 結果: ${o.msg || o.state}`, '');
+    o.steps.forEach(x => L.push(`- ${{ok:'[OK]', ng:'[NG]', run:'[..]'}[x.st] || '[--]'} ${x.label}${x.note ? `: ${x.note}` : ''}`));
+    L.push('');
+  }
+  L.push('## シミュレータ設定（試作のみ）', '', ...['scanMode','encMode','extraMode','reconMode','otaMode','bootMode'].map(n => `- ${n}: ${mode(n)}`), '');
+  return L.join('\n');
+}
+function reportFiles(memo){
+  const f = [{name:'report.md', data:reportMD(memo)}, {name:'ble-log.txt', data:fullLog()}];
+  if(st.diag) f.push({name:'diagnostics.csv', data:buildCSV()});
+  return f;
+}
+const kb = n => n < 1024 ? `${n} B` : `${(n/1024).toFixed(1)} KB`;
+const DESC = {'report.md':'環境・デバイス・characteristic の値・直近の OTA', 'ble-log.txt':'このデバイスとスキャンの BLE ログ全件（表示中のレベルに関係なく DEBUG まで）', 'diagnostics.csv':'接続開始からの推移'};
+$('repbtn').onclick = () => {
+  const files = reportFiles('');
+  $('repfiles').innerHTML = files.map(f => `<li><span class="mono">${f.name}</span> <small>${kb(new TextEncoder().encode(f.data).length)}</small><br><small>${DESC[f.name]}</small></li>`).join('');
+  $('repmsg').textContent = ''; $('repmsg').className = '';
+  $('rep').showModal(); $('repmemo').focus();
+};
+$('rep').addEventListener('click', e => {
+  const b = e.target.closest('button[data-rep]'); if(!b) return;
+  if(b.dataset.rep==='cancel'){ $('rep').close(); return; }
+  if(!downloads){ $('repmsg').textContent = 'この環境では保存できません'; $('repmsg').className = 'ng'; return; }
+  const name = st.devices[st.connIdx]?.name || 'no-device';
+  const filename = `ble-report_${name}_${isoLocal(Date.now()).slice(0,19).replace(/:/g,'-')}.zip`;
+  const files = reportFiles($('repmemo').value);
+  downloads.save({filename, data: makeZip(files)}).then(
+    () => { $('rep').close(); $('repmemo').value = ''; (V()?.log || log)(`不具合報告を保存: ${filename}`, 's'); say(`${filename} を保存しました`); },
+    err => { $('repmsg').textContent = err?.code==='declined' ? '保存を取り消しました' : `保存できませんでした（${err?.code || 'unknown'}）`; $('repmsg').className = err?.code==='declined' ? '' : 'ng'; });
+});
+$('logbtn').onclick = () => { const p = $('logpane'); p.hidden = !p.hidden; $('logbtn').setAttribute('aria-pressed', String(!p.hidden)); if(!p.hidden) logEl.scrollTop = logEl.scrollHeight; };
+$('logpane').addEventListener('click', e => {
+  const b = e.target.closest('button[data-log]'); if(!b) return;
+  const a = b.dataset.log;
+  if(a==='clear'){ logEl.textContent = ''; logMsg('クリアしました'); }
+  else if(a==='copy'){
+    if(!shownLines().length){ logMsg('ログがありません'); return; }
+    Promise.resolve().then(() => navigator.clipboard.writeText(logText())).then(() => logMsg('コピーしました'), () => logMsg('コピーできませんでした'));
+  } else if(a==='save'){
+    if(!shownLines().length){ logMsg('ログがありません'); return; }
+    if(!downloads){ logMsg('この環境では保存できません'); return; }
+    const filename = `ble-log_${logDevCur ? devName(logDevCur) : 'scan'}_${isoLocal(Date.now()).slice(0,19).replace(/:/g,'-')}.txt`;
+    downloads.save({filename, data: logText()}).then(() => logMsg(`${filename} を保存しました`), err => logMsg(err?.code==='declined' ? '保存を取り消しました' : `保存できませんでした（${err?.code || 'unknown'}）`));
+  }
+});
+}
+</script>
