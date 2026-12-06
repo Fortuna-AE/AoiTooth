@@ -224,13 +224,26 @@ description: ble-diag-console の README.md と docs/ 配下の Markdown を書�
 | `docs/gatt-profile-format.md` | プロファイル YAML のスキーマと検証規則 | 特定デバイスの値の意味 |
 | `docs/packaging.md` | Briefcase による配布の方針と未決事項 | — |
 | `docs/action-item.md` | 引き継ぎ: 「今どこまでで、次に何をするか」と未決事項だけ | 設計の根拠（design-decisions へリンク） |
+| `docs/20-requirements/requirements.md` | 要求仕様（画面・機能の範囲・操作手順の要求と ID）、未決事項、現行実装との差分 | 実装方法、設計の根拠 |
 
 - `docs/action-item.md` の構成は「現状（日付 時点）」→「実装済み」→「設計からの変更点」→
   「次に行うこと」（番号付き、ブロック中・要確認を明示）→「まだ決めていないこと」。
-- 図は drawio の SVG として `docs/30-design/` に置く（例: `gui-layout.drawio.svg`）。
 - `docs/` の番号付きディレクトリ（`00-management/` 〜 `99-reports/`）は用意だけしてあり、
-  既存のトップレベル文書はそこへ移していない。新しい文書を番号付きディレクトリに置くかは、
+  既存のトップレベル文書はそこへ移していない。使用しているのは `20-requirements/`（要求仕様）と
+  `30-design/`（drawio の図）だけである。新しい文書を番号付きディレクトリに置くかは、
   決まるまでユーザーに確認する。
+
+### 図
+
+- 図は Mermaid で書き、文書の中に ` ```mermaid ` のコードブロックとして置く。GitHub と VSCode で
+  そのまま図として表示され、差分も文字として読める。
+- 形式的に表現できるものは図にする。状態の遷移は `stateDiagram-v2`、手順と分岐は `flowchart`、
+  やり取りの順序は `sequenceDiagram` を使用する。図の後に、要点を地の文か表で補う。
+- 遷移先が 1 つの状態に集まって矢印が重なるときは、複合状態（`state "…" as X { … }`）で
+  まとめ、外向きの遷移を 1 本にする。
+- drawio は、Mermaid では表現できない複雑な図（画面のレイアウトなど）に限る。SVG として
+  `docs/30-design/` に置き（例: `gui-layout.drawio.svg`）、文書からリンクする。
+- 図を書いたら、描画して確認する。Mermaid は構文が通っても、ラベルの重なりで読めないことがある。
 
 ## 実装に追従させるとき
 
