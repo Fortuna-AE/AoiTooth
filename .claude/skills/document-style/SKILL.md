@@ -188,8 +188,8 @@ description: ble-diag-console の README.md と docs/ 配下の Markdown を書�
 
 ### 改行
 
-- 既存ファイルの流儀に合わせる。`README.md` と `docs/action-item.md` は約 100 桁で手動改行、
-  `architecture.md` / `design-decisions.md` / `gatt-profile-format.md` / `packaging.md` は
+- 既存ファイルの流儀に合わせる。`README.md` は約 100 桁で手動改行、`architecture.md` /
+  `design-decisions.md` / `gatt-profile-format.md` / `packaging.md` / `action-item.md` は
   1 段落 1 行。1 つのファイルの中で流儀を混ぜない。
 - 新しいファイルは 1 段落 1 行にする（差分が段落単位で読める）。
 
@@ -223,11 +223,12 @@ description: ble-diag-console の README.md と docs/ 配下の Markdown を書�
 | `docs/design-decisions.md` | 確定した判断と根拠、却下した案、既知の制約、着手順の定義 | 進捗、次の作業 |
 | `docs/gatt-profile-format.md` | プロファイル YAML のスキーマと検証規則 | 特定デバイスの値の意味 |
 | `docs/packaging.md` | Briefcase による配布の方針と未決事項 | — |
-| `docs/action-item.md` | 引き継ぎ: 「今どこまでで、次に何をするか」と未決事項だけ | 設計の根拠（design-decisions へリンク） |
+| `docs/action-item.md` | アクションアイテム: 次に行うことと、開発の進め方に関わる未決事項 | 実装済みの範囲（README の「状態」へ）、設計の根拠（design-decisions へ）、要求仕様の未決事項（requirements へ） |
 | `docs/20-requirements/requirements.md` | 要求仕様（画面・機能の範囲・操作手順の要求と ID）、未決事項、現行実装との差分 | 実装方法、設計の根拠 |
 
-- `docs/action-item.md` の構成は「現状（日付 時点）」→「実装済み」→「設計からの変更点」→
-  「次に行うこと」（番号付き、ブロック中・要確認を明示）→「まだ決めていないこと」。
+- `docs/action-item.md` は表で書く。構成は「要求仕様への追従」→「実機確認」→「配布と運用」→
+  「まだ決めていないこと」。各表に「現状」か「前提」の列を置き、ブロック中・未確認を明示する。
+  完了した項目は消す。
 - `docs/` の番号付きディレクトリ（`00-management/` 〜 `99-reports/`）は用意だけしてあり、
   既存のトップレベル文書はそこへ移していない。使用しているのは `20-requirements/`（要求仕様）と
   `30-design/`（drawio の図）だけである。新しい文書を番号付きディレクトリに置くかは、
@@ -251,7 +252,7 @@ description: ble-diag-console の README.md と docs/ 配下の Markdown を書�
    プロファイルなら gatt-profile-format と同梱プロファイルの件数、進捗なら README の
    「状態」と action-item）。
 2. 件数・ファイル名・クラス名を実物で確認してから書く。
-3. action-item の「現状」の日付を更新する。完了した「次に行うこと」は消すか「実装済み」へ移す。
+3. action-item の冒頭の日付を更新し、完了した項目を消す。
 4. 文書だけの変更は `docs(scope) 概要` のコミットにする（既存の履歴に合わせる）。
 
 ## 書き終えたら

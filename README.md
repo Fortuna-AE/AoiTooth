@@ -11,7 +11,7 @@
 - [docs/gatt-profile-format.md](docs/gatt-profile-format.md) — 同梱プロファイルの YAML スキーマ
 - [docs/packaging.md](docs/packaging.md) — 配布（Briefcase）
 - [docs/20-requirements/requirements.md](docs/20-requirements/requirements.md) — 要求仕様（振る舞い検証用の試作で決めた画面・機能・操作手順）
-- [docs/action-item.md](docs/action-item.md) — 引き継ぎ（現状と次に行うこと）
+- [docs/action-item.md](docs/action-item.md) — アクションアイテム（次に行うことと未決事項）
 
 ## 開発
 
@@ -50,5 +50,5 @@ Notify でライブ更新する。グラフ表示は無く、数値表示のみ�
 （[docs/architecture.md](docs/architecture.md) のテスト戦略を参照）。実機では
 `scan → connect → discover → read → notify` と、GUI の `MainWindow` による一連の流れ（scan → 接続 →
 Diagnostics 反映 → 切断）を確認済みである。同梱プロファイルの検証は `pytest`
-（`tests/infrastructure/test_resources.py`）に含まれる。引き継ぎ事項は
+（`tests/infrastructure/test_resources.py`）に含まれる。次に行うことは
 [docs/action-item.md](docs/action-item.md) にまとめている。
