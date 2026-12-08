@@ -78,7 +78,7 @@
 stateDiagram-v2
     state "未接続" as Idle
     state "セッションあり" as Session {
-        state "接続中" as Connecting
+        state "接続処理中" as Connecting
         state "接続済み" as Connected {
             state "書き込み可" as Writable
             state "読み取りのみ" as ReadOnly
@@ -421,14 +421,14 @@ stateDiagram-v2
 
 ## 形式検証
 
-　接続セッションの状態遷移は、試作の上の操作だけでは組み合わせを確認しきれないため、仕様記述言語 Quint でモデル化して検査する。モデルは [docs/20-requirements/formal/session.qnt](formal/session.qnt) で、1 台分の接続・自動再接続・諦め・ユーザー切断・読み取りのみ・OTA（再起動まで）と、OTA が自ら行う `ota_status` の購読を表す。値・グラフ・ログは対象外である。
+　接続セッションの状態遷移は、試作の上の操作だけでは組み合わせを確認しきれないため、仕様記述言語 Quint でモデル化して検査する。モデルは [docs/20-requirements/formal/session.qnt](formal/session.qnt) で、1 台分の接続・自動再接続・断念・ユーザー切断・読み取りのみ・OTA（再起動まで）と、OTA が自ら行う `ota_status` の購読を表す。値・グラフ・ログは対象外である。
 
 | 不変条件 | 内容 | 対応する要求 |
 | --- | --- | --- |
 | `invRetryBound` | 1 回の切断から自動再接続を 3 回より多く試みない | `REQ-CON-020` |
-| `invOtaNeedsSession` | OTA は接続中か再接続中のセッションの中でだけ進む | `REQ-OTA-010` |
+| `invOtaNeedsSession` | OTA は接続済みか再接続中のセッションの中でだけ進む | `REQ-OTA-010` |
 | `invOtaSubscribedWhileRunning` | 転送中は `ota_status` を購読している | `REQ-DIA-034`、`REQ-DIA-036` |
-| `invSubRestoredAfterOta` | OTA が終わって接続中なら、`ota_status` の購読はユーザーの選択どおりである | `REQ-DIA-034` |
+| `invSubRestoredAfterOta` | OTA が終わって接続済みなら、`ota_status` の購読はユーザーの選択どおりである | `REQ-DIA-034` |
 
 　検査は `quint run`（ランダムシミュレーション）で行い、10 万通り・最大 40 ステップで違反が無いことを確認済みである（2026-12-07 時点）。この検査は全状態の網羅ではない。網羅検査の `quint verify` は JDK を必要とし、未実施である。
 

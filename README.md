@@ -1,7 +1,7 @@
 # ble-diag-console
 
 　プロファイル駆動の BLE 診断・OTA コンソール。機械可読な GATT プロファイル 1 ファイルを入力に、
-スキャン / 接続 / ペアリング / 診断 / 設定書き込み / BLE-OTA を行う。XIAO ESP32 系ファームウェア
+スキャン / 接続 / ペアリング / 診断 / 設定書き込み / BLE-OTA を行う。XIAO ESP32 系 firmware
 向けのプロファイルを同梱する。
 
 設計は `docs/` を参照:
@@ -10,8 +10,10 @@
 - [docs/design-decisions.md](docs/design-decisions.md) — スタック選定の根拠と既知の制約
 - [docs/gatt-profile-format.md](docs/gatt-profile-format.md) — 同梱プロファイルの YAML スキーマ
 - [docs/packaging.md](docs/packaging.md) — 配布（Briefcase）
-- [docs/20-requirements/requirements.md](docs/20-requirements/requirements.md) — 要求仕様（振る舞い検証用の試作で決めた画面・機能・操作手順）
-- [docs/20-requirements/formal/session.qnt](docs/20-requirements/formal/session.qnt) — 接続セッションの Quint モデル（検査方法は要求仕様の「形式検証」）
+- [docs/20-requirements/requirements.md](docs/20-requirements/requirements.md) — 要求仕様
+  （振る舞い検証用の試作で決めた画面・機能・操作手順）
+- [docs/20-requirements/formal/session.qnt](docs/20-requirements/formal/session.qnt) — 接続セッションの
+  Quint モデル（検査方法は要求仕様の「形式検証」）
 - [docs/action-item.md](docs/action-item.md) — アクションアイテム（次に行うことと未決事項）
 
 ## 開発

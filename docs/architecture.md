@@ -9,7 +9,7 @@
 | CA リング | ディレクトリ | 中身 | 依存してよい先 |
 | --- | --- | --- | --- |
 | Entities | `src/ble_diag_console/domain/` | GATT プロファイルのドメインモデル、値型の純粋な encode/decode、OTA 状態機械、ドメインエラー | 標準ライブラリのみ |
-| Use Cases | `src/ble_diag_console/application/` | ユースケースと**ポート**（抽象インターフェース） | `domain/` |
+| Use Cases | `src/ble_diag_console/application/` | ユースケースとポート（抽象インターフェース） | `domain/` |
 | Interface Adapters | `src/ble_diag_console/adapters/` | codec、YAML プロファイルリポジトリ、bleak トランスポート、presenter（Qt 非依存の ViewModel） | `application/`, `domain/` |
 | Frameworks & Drivers | `src/ble_diag_console/ui/`, `src/ble_diag_console/infrastructure/` | PySide6 + qasync、CLI、`importlib.resources`、DI 配線、composition root | 全リング（内向き） |
 

@@ -7,7 +7,7 @@
 ```yaml
 name: xiao-esp32c3                    # 必須。プロファイル識別子（ファイル名の stem と一致させる）
 description: ...                      # 任意
-targets_firmware_contract: "0.8.0"    # 任意。転記元のファームウェア vX.Y.Z（情報用）
+targets_firmware_contract: "0.8.0"    # 任意。転記元の firmware vX.Y.Z（情報用）
 byte_order: little                    # 任意。既定 little。現状 little のみ対応
 services: [ ... ]                     # 必須。非空リスト
 ```
