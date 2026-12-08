@@ -27,10 +27,12 @@ ble-diag-console/
 │   │   ├── value_types.py             # 「signed 16bit・0.01℃ 単位」等の純粋な encode/decode
 │   │   ├── uuids.py                   # UUID の正規化（128bit / 16bit）
 │   │   ├── ota.py                     # OtaState・進捗・OTA コマンドのフレーミング（純粋）
+│   │   ├── session.py                 # 1 台分の接続セッションの状態機械（純粋）
 │   │   └── errors.py
 │   ├── application/
 │   │   ├── ports.py                   # BleTransportPort / ProfileRepositoryPort（Protocol）
 │   │   ├── device.py                  # scan / connect / disconnect
+│   │   ├── connection.py              # 接続・自動再接続・断念・切断（セッション状態機械を駆動）
 │   │   ├── diagnostics.py             # read / subscribe
 │   │   ├── settings.py                # write（暗号化要求のハンドリング）
 │   │   ├── ota.py                     # 進捗コールバック付き OTA オーケストレーション
@@ -62,14 +64,16 @@ ble-diag-console/
 - `value_types.py`: 「signed 16bit・0.01℃ 単位」「unsigned 32bit・秒」「可変長文字列」といった値型ごとの `bytes ↔ 値` 変換。純粋関数。
 - `uuids.py`: UUID の正規化。128bit（ハイフン有無）と 16bit（`0x` 有無）を受け付け、小文字・ハイフン区切りの正規形を返す。
 - `ota.py`: OTA の状態（IDLE / IN_PROGRESS / SUCCESS / ERROR）と進捗、OTA Control の opcode（開始・中断）と OTA Status のフレーミング、チャンク分割。無線を使用せずにテストできる部分だけを持ち、転送ループ（書き込み・通知待ち）は `application/ota.py` が担う。
+- `session.py`: 1 台分の接続セッションの状態機械。接続・自動再接続・断念・読み取りのみ・ユーザー切断と、OTA が自ら行う `ota_status` の購読を、遷移ごとのメソッドとして持つ。遷移は [docs/20-requirements/formal/session.qnt](20-requirements/formal/session.qnt) と 1 対 1 に対応し、Quint で検査した不変条件を `tests/domain/test_session.py` のランダムウォークでも検査する。
 - `errors.py`: ドメインレベルの例外型。
 
 ### application/
 
-　アプリケーション固有の手順。`domain/` と `ports.py` のみに依存する。ユースケースは機能単位で 5 モジュールにまとめる（1 ファイル 1 ユースケースには割らない）。
+　アプリケーション固有の手順。`domain/` と `ports.py` のみに依存する。ユースケースは機能単位で 6 モジュールにまとめる（1 ファイル 1 ユースケースには割らない）。
 
-- `ports.py`: 外部 I/O の抽象。`BleTransportPort`（scan / connect / discover / read / write / subscribe）、`ProfileRepositoryPort`（プロファイルの取得）を `typing.Protocol` で定義する。
-- `device.py` / `diagnostics.py` / `settings.py` / `ota.py` / `security.py`: 各機能のユースケース。ポート越しに I/O を要求し、結果を presenter が扱える形で返す。
+- `ports.py`: 外部 I/O の抽象。`BleTransportPort`（scan / connect / discover / read / write / subscribe。connect は切断の通知先を受け取る）、`ProfileRepositoryPort`（プロファイルの取得）を `typing.Protocol` で定義する。
+- `device.py` / `connection.py` / `diagnostics.py` / `settings.py` / `ota.py` / `security.py`: 各機能のユースケース。ポート越しに I/O を要求し、結果を presenter が扱える形で返す。
+- `connection.py`: 1 台分のセッションを受け持つ。transport の切断通知を受けて自動再接続（最大 3 回、待機は 2・4・8 秒）を行い、結果を `domain/session.py` の状態機械に渡す。GUI への組み込みは未実施（2026-12-09 時点）。
 - `security.py`: 接続直後に、プロファイルの `security_probe`（暗号化必須の Read を持つ characteristic）を Read する。macOS の CoreBluetooth は暗号化必須の Read でしか auto-pair しないため、この Read で暗号化を確立してから Settings・OTA の暗号化必須 Write に進む。プロファイルに probe が無ければ何もしない（背景は [docs/design-decisions.md](design-decisions.md) の「既知の制約」）。
 
 ### adapters/

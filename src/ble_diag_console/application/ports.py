@@ -52,6 +52,7 @@ class DiscoveredService:
 
 
 NotifyCallback = Callable[[bytes], None]
+DisconnectCallback = Callable[[], None]
 
 
 class BleTransportPort(Protocol):
@@ -64,7 +65,13 @@ class BleTransportPort(Protocol):
 
     async def scan(self, timeout: float = 10.0) -> list[DiscoveredDevice]: ...
 
-    async def connect(self, address: str) -> None: ...
+    async def connect(
+        self, address: str, *, on_disconnect: DisconnectCallback | None = None
+    ) -> None:
+        """Connect to ``address``. ``on_disconnect`` is called once when the link drops
+        for any reason, including :meth:`disconnect`; callers tell the cases apart.
+        It may be called from outside the event loop's task, so keep it short."""
+        ...
 
     async def disconnect(self) -> None: ...
 

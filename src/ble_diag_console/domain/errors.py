@@ -60,3 +60,13 @@ class EncodingError(CodecError):
 
 class OtaError(BleDiagError):
     """An OTA helper was called with an argument it cannot honour."""
+
+
+class InvalidTransitionError(BleDiagError):
+    """A session transition was requested in a state where its guard does not hold."""
+
+    def __init__(self, transition: str, phase: str, ota: str) -> None:
+        self.transition = transition
+        self.phase = phase
+        self.ota = ota
+        super().__init__(f"{transition} is not allowed in phase={phase}, ota={ota}")

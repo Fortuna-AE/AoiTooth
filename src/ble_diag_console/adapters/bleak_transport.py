@@ -7,6 +7,7 @@ This is the only module in the codebase allowed to import ``bleak`` — see
 from bleak import BleakClient, BleakScanner
 
 from ..application.ports import (
+    DisconnectCallback,
     DiscoveredCharacteristic,
     DiscoveredDevice,
     DiscoveredService,
@@ -36,8 +37,17 @@ class BleakTransport:
         devices = await BleakScanner.discover(timeout=timeout)
         return [DiscoveredDevice(address=device.address, name=device.name) for device in devices]
 
-    async def connect(self, address: str) -> None:
-        client = BleakClient(address)
+    async def connect(
+        self, address: str, *, on_disconnect: DisconnectCallback | None = None
+    ) -> None:
+        def handle_disconnect(client: BleakClient) -> None:
+            if self._client is client:
+                self._client = None
+                self._subscribed.clear()
+            if on_disconnect is not None:
+                on_disconnect()
+
+        client = BleakClient(address, disconnected_callback=handle_disconnect)
         try:
             await client.connect()
         except Exception as exc:
