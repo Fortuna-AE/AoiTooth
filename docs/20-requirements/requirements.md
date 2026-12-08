@@ -1,6 +1,6 @@
 # 要求仕様書
 
-　この文書は、ble-diag-console の画面・機能の範囲・操作手順について、振る舞い検証用の試作で決めた要求をまとめる。試作は [prototype/behavior/index.html](../../prototype/behavior/index.html)（コミット `cf049b5`）で、偽デバイスとシミュレータの上で動く。本書の要求は、この試作で開発者とハードウェア担当が操作して決めたものである（2026-12-07 時点）。
+　この文書は、ble-diag-console の画面・機能の範囲・操作手順について、振る舞い検証用の試作で決めた要求をまとめる。試作は [prototype/behavior/index.html](../../prototype/behavior/index.html)（コミット `5043d21`）で、偽デバイスとシミュレータの上で動く。本書の要求は、この試作で開発者とハードウェア担当が操作して決めたものである（2026-12-07 時点）。
 
 　本書の要求は、試作の上でのみ確認済みであり、実機と現行の Python 実装では未確認である。firmware の応答（ATT エラーの種類、再起動にかかる時間など）に依存する要求は、その旨を各節に記す。画面の見た目は試作を参照し、本書では振る舞いを定める。
 
@@ -16,6 +16,7 @@
 - [OTA タブ](#ota-タブ)
 - [BLE ログ](#ble-ログ)
 - [不具合報告](#不具合報告)
+- [形式検証](#形式検証)
 - [未決事項](#未決事項)
 - [現行実装との差分](#現行実装との差分)
 
@@ -417,6 +418,27 @@ stateDiagram-v2
 | `report.md` | 入力したメモ、環境（OS、プロファイル）、表示中のデバイスの情報（名前、アドレス、接続状態、暗号化、firmware_version、RSSI、接続開始時刻）、ほかに接続中のデバイス、全 characteristic の値（UUID、生の値、最終更新）、直近の OTA の工程と結果 |
 | `ble-log.txt` | 表示中のデバイスとスキャン・共通の BLE ログの全件。表示中のレベルに関係なく DEBUG まで含め、各行に時刻、接続からの経過、レベル、デバイス名を付ける |
 | `diagnostics.csv` | 接続開始からの記録（`REQ-REC-001` と同じ列）。記録がある場合のみ |
+
+## 形式検証
+
+　接続セッションの状態遷移は、試作の上の操作だけでは組み合わせを確認しきれないため、仕様記述言語 Quint でモデル化して検査する。モデルは [docs/20-requirements/formal/session.qnt](formal/session.qnt) で、1 台分の接続・自動再接続・諦め・ユーザー切断・読み取りのみ・OTA（再起動まで）と、OTA が自ら行う `ota_status` の購読を表す。値・グラフ・ログは対象外である。
+
+| 不変条件 | 内容 | 対応する要求 |
+| --- | --- | --- |
+| `invRetryBound` | 1 回の切断から自動再接続を 3 回より多く試みない | `REQ-CON-020` |
+| `invOtaNeedsSession` | OTA は接続中か再接続中のセッションの中でだけ進む | `REQ-OTA-010` |
+| `invOtaSubscribedWhileRunning` | 転送中は `ota_status` を購読している | `REQ-DIA-034`、`REQ-DIA-036` |
+| `invSubRestoredAfterOta` | OTA が終わって接続中なら、`ota_status` の購読はユーザーの選択どおりである | `REQ-DIA-034` |
+
+　検査は `quint run`（ランダムシミュレーション）で行い、10 万通り・最大 40 ステップで違反が無いことを確認済みである（2026-12-07 時点）。この検査は全状態の網羅ではない。網羅検査の `quint verify` は JDK を必要とし、未実施である。
+
+　最初の検査では、試作のとおりに書いたモデルが下 2 つの不変条件に違反した。OTA 中に `ota_status` の Notify を止められること、再起動後にデバイスが見つからない経路で購読を戻していなかったことが原因である。この 2 点は `REQ-DIA-036` の追加と `REQ-DIA-034` の明確化で要求に反映し、試作とモデルも合わせて直した。
+
+```sh
+npm install -g @informalsystems/quint   # 0.35.0 で確認
+quint typecheck docs/20-requirements/formal/session.qnt
+quint run docs/20-requirements/formal/session.qnt --invariant=invAll --max-steps=40 --max-samples=100000
+```
 
 ## 未決事項
 

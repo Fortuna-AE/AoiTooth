@@ -224,7 +224,8 @@ description: ble-diag-console の README.md と docs/ 配下の Markdown を書�
 | `docs/gatt-profile-format.md` | プロファイル YAML のスキーマと検証規則 | 特定デバイスの値の意味 |
 | `docs/packaging.md` | Briefcase による配布の方針と未決事項 | — |
 | `docs/action-item.md` | アクションアイテム: 次に行うことと、開発の進め方に関わる未決事項 | 実装済みの範囲（README の「状態」へ）、設計の根拠（design-decisions へ）、要求仕様の未決事項（requirements へ） |
-| `docs/20-requirements/requirements.md` | 要求仕様（画面・機能の範囲・操作手順の要求と ID）、未決事項、現行実装との差分 | 実装方法、設計の根拠 |
+| `docs/20-requirements/requirements.md` | 要求仕様（画面・機能の範囲・操作手順の要求と ID）、形式検証の結果、未決事項、現行実装との差分 | 実装方法、設計の根拠 |
+| `docs/20-requirements/formal/*.qnt` | 要求仕様の状態遷移の Quint モデル。コメントは英語で、要求 ID を参照する | 要求の文章（requirements へ） |
 
 - `docs/action-item.md` は表で書く。構成は「要求仕様への追従」→「実機確認」→「配布と運用」→
   「まだ決めていないこと」。各表に「現状」か「前提」の列を置き、ブロック中・未確認を明示する。

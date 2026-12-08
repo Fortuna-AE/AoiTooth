@@ -11,6 +11,7 @@
 - [docs/gatt-profile-format.md](docs/gatt-profile-format.md) — 同梱プロファイルの YAML スキーマ
 - [docs/packaging.md](docs/packaging.md) — 配布（Briefcase）
 - [docs/20-requirements/requirements.md](docs/20-requirements/requirements.md) — 要求仕様（振る舞い検証用の試作で決めた画面・機能・操作手順）
+- [docs/20-requirements/formal/session.qnt](docs/20-requirements/formal/session.qnt) — 接続セッションの Quint モデル（検査方法は要求仕様の「形式検証」）
 - [docs/action-item.md](docs/action-item.md) — アクションアイテム（次に行うことと未決事項）
 
 ## 開発
@@ -29,9 +30,12 @@ python -m ble_diag_console             # GUI 起動（実機に接続して使�
 
 　Python 3.14 以上が必要。
 
+　振る舞い検証用の試作 `prototype/behavior/index.html` は、ブラウザで開くだけで動く。実機は不要で、
+偽デバイスとシミュレータの上で画面と操作手順を確認できる。
+
 ## 状態
 
-　着手順 (1)〜(5) を実装済みで、残りは (6) Briefcase パッケージングのみである（2026-12-02 時点）。
+　着手順 (1)〜(5) を実装済みで、残りは (6) Briefcase パッケージングである（2026-12-08 時点）。
 実装済みの範囲は、`domain/`（プロファイルモデル・値型・UUID 正規化・OTA 規則）、`adapters/`
 （YAML プロファイルリポジトリ・codec・`bleak_transport.py`・`presenters/`）、`application/`
 （device・diagnostics・settings・ota・security のユースケース）、`ui/gui/`、境界検査、CI である。
@@ -40,6 +44,9 @@ python -m ble_diag_console             # GUI 起動（実機に接続して使�
 OTA）から成る。Diagnostics タブは read-only な characteristic をサービス横断でカード表示し、値を
 Notify でライブ更新する。グラフ表示は無く、数値表示のみである。Settings タブは characteristic
 ごとに値を書き込み、OTA タブはファイル選択・進捗表示・キャンセルを備える。
+
+　現行の GUI は要求仕様より前に作ったもので、要求仕様とは差分がある。差分は
+[docs/action-item.md](docs/action-item.md) の「要求仕様への追従」の順で埋める。
 
 　macOS では、暗号化必須の Write（Settings・OTA）が `ATT 0x0F Insufficient Encryption` で失敗する
 制約がある。対応として、接続直後に暗号化必須の `security_probe` を Read する処理をアプリ側に

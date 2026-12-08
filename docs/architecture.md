@@ -18,6 +18,8 @@
 ```
 ble-diag-console/
 ├── docs/                              # 設計・仕様文書（本ディレクトリ）
+│   └── 20-requirements/               # 要求仕様と、接続セッションの Quint モデル（formal/）
+├── prototype/behavior/index.html      # 振る舞い検証用の試作（単一 HTML、偽デバイスで動く）
 ├── pyproject.toml                     # 依存 + Briefcase 設定
 ├── src/ble_diag_console/
 │   ├── domain/
@@ -64,7 +66,7 @@ ble-diag-console/
 
 ### application/
 
-　アプリケーション固有の手順。`domain/` と `ports.py` のみに依存する。ユースケースは機能単位で 4 モジュールにまとめる（1 ファイル 1 ユースケースには割らない）。
+　アプリケーション固有の手順。`domain/` と `ports.py` のみに依存する。ユースケースは機能単位で 5 モジュールにまとめる（1 ファイル 1 ユースケースには割らない）。
 
 - `ports.py`: 外部 I/O の抽象。`BleTransportPort`（scan / connect / discover / read / write / subscribe）、`ProfileRepositoryPort`（プロファイルの取得）を `typing.Protocol` で定義する。
 - `device.py` / `diagnostics.py` / `settings.py` / `ota.py` / `security.py`: 各機能のユースケース。ポート越しに I/O を要求し、結果を presenter が扱える形で返す。
@@ -86,7 +88,7 @@ ble-diag-console/
 - `infrastructure/container.py`: すべての依存を組み立てる。ポートに具体アダプタを結線し、ユースケースと presenter を生成する。
 - `infrastructure/resources.py`: `importlib.resources` 経由で同梱プロファイル（`resources/profiles/`）にアクセスする。パッケージデータとして配置しているため .dmg / .msi にそのまま含まれる。
 - `ui/gui/`: PySide6 + `qasync`。ビューは presenter にバインドするだけで、ユースケースを直接呼ばない。
-- `ui/cli/main.py`: 同じユースケースを呼び出す薄い CLI。Qt を必要とせず、実機スモークを実行できる。**未実装**（2026-12-02 時点）。
+- `ui/cli/main.py`: 同じユースケースを呼び出す薄い CLI。Qt を必要とせず、実機スモークを実行できる。**未実装**（2026-12-08 時点）。
 - `__main__.py`: composition root。`container` を構築し、UI を起動するだけ。
 
 ## 強制する境界
