@@ -1,8 +1,8 @@
 """Abstract ports the use cases depend on. Concrete implementations live in ``adapters``.
 
-``BleTransportPort`` is deliberately shaped around one connection at a time: an
-instance is created per device session (scan is the only method usable before
-``connect``).
+Scanning (``BleScannerPort``) is separate from connections. ``BleTransportPort`` is
+shaped around one connection: an instance is created per device session, so several
+devices are connected through several transports.
 """
 
 from collections.abc import Callable
@@ -55,15 +55,18 @@ NotifyCallback = Callable[[bytes], None]
 DisconnectCallback = Callable[[], None]
 
 
+class BleScannerPort(Protocol):
+    """Finds advertising devices. Needs no connection and can run while connected."""
+
+    async def scan(self, timeout: float = 10.0) -> list[DiscoveredDevice]: ...
+
+
 class BleTransportPort(Protocol):
     """Async BLE transport for one device session.
 
-    ``scan`` is a class-level/static operation; every other method acts on the
-    device passed to ``connect``. Implementations are not expected to be reused
-    across devices — build a new instance per connection.
+    Every method acts on the device passed to ``connect``. Implementations are not
+    reused across devices — build a new instance per device.
     """
-
-    async def scan(self, timeout: float = 10.0) -> list[DiscoveredDevice]: ...
 
     async def connect(
         self, address: str, *, on_disconnect: DisconnectCallback | None = None

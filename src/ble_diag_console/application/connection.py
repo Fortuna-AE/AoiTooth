@@ -51,6 +51,12 @@ class ConnectionSession:
     def state(self) -> SessionState:
         return self._state
 
+    @property
+    def transport(self) -> BleTransportPort:
+        """The transport this session connects through, for the per-device use cases
+        (diagnostics, settings, OTA)."""
+        return self._transport
+
     # ---- user actions ----
 
     async def connect(self) -> None:
@@ -83,6 +89,12 @@ class ConnectionSession:
         ok = await self._read_probe()
         self._set(self._state.probe_read(ok=ok))
         return ok
+
+    async def shutdown(self) -> None:
+        """Stop any reconnect attempt and drop the link without going through the
+        state machine; for app exit, when the session is discarded anyway."""
+        await self._cancel_reconnect()
+        await self._drop_link()
 
     async def wait_reconnect(self) -> None:
         """Wait until the running round of auto-reconnect attempts ends, if any."""

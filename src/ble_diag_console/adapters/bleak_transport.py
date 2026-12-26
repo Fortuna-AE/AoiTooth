@@ -1,4 +1,5 @@
-"""bleak implementation of :class:`~ble_diag_console.application.ports.BleTransportPort`.
+"""bleak implementations of :class:`~ble_diag_console.application.ports.BleScannerPort`
+and :class:`~ble_diag_console.application.ports.BleTransportPort`.
 
 This is the only module in the codebase allowed to import ``bleak`` — see
 ``scripts/check_architecture.py``.
@@ -22,20 +23,26 @@ class BleConnectionError(BleDiagError):
     or a connection attempt itself fails."""
 
 
-class BleakTransport:
-    """One instance manages a single device connection.
+class BleakDeviceScanner:
+    """Scans for advertising devices; independent of any connection."""
 
-    ``scan`` works without a prior ``connect``; every other method requires one.
+    async def scan(self, timeout: float = 10.0) -> list[DiscoveredDevice]:
+        found = await BleakScanner.discover(timeout=timeout, return_adv=True)
+        return [
+            DiscoveredDevice(address=device.address, name=device.name, rssi=adv.rssi)
+            for device, adv in found.values()
+        ]
+
+
+class BleakTransport:
+    """One instance manages a single device connection; build one per device.
+
     Not thread-safe; use from a single asyncio task/loop, matching bleak itself.
     """
 
     def __init__(self) -> None:
         self._client: BleakClient | None = None
         self._subscribed: set[str] = set()
-
-    async def scan(self, timeout: float = 10.0) -> list[DiscoveredDevice]:
-        devices = await BleakScanner.discover(timeout=timeout)
-        return [DiscoveredDevice(address=device.address, name=device.name) for device in devices]
 
     async def connect(
         self, address: str, *, on_disconnect: DisconnectCallback | None = None

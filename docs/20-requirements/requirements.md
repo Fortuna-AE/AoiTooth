@@ -465,9 +465,9 @@ quint run docs/20-requirements/formal/session.qnt --invariant=invAll --max-steps
 | --- | --- | --- |
 | タブ構成 | Diagnostics / Settings / OTA | Diagnostics / OTA（書き込みは Characteristic 表に統合） |
 | 値の表示 | read-only な characteristic のカード表示、数値のみ | 推移グラフと Characteristic 表 |
-| 接続台数 | 1 台 | 複数台 |
-| 暗号化できないとき | 接続を続け、接続バーに「未確立」を表示 | 読み取りのみの状態にし、書き込みを操作できなくする |
-| 切断時 | 再接続しない | 自動再接続（最大 3 回） |
+| 接続台数 | 内部は複数台に対応済みだが、画面は 1 台ずつ表示する | 複数台を一覧で表示する |
+| 暗号化できないとき | 読み取りのみの状態になり、接続バーに「未確立（読み取りのみ）」を表示するが、書き込みは操作できる | 書き込みを操作できなくする |
+| 切断時 | 自動再接続（最大 3 回）。再接続後は Diagnostics などを結び直す | 加えて、再接続中は切断前の値を表示し、記録と Notify の選択を引き継ぐ |
 | Notify | read-only な characteristic を購読 | グラフの項目のみ初期 ON、行ごとに切り替え可 |
 | 記録・ログ・報告 | なし | CSV、自動記録、BLE ログ、不具合報告 |
 | OTA 後 | 完了で終了 | 再接続して firmware_version を確認 |

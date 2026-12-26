@@ -30,8 +30,8 @@ ble-diag-console/
 │   │   ├── session.py                 # 1 台分の接続セッションの状態機械（純粋）
 │   │   └── errors.py
 │   ├── application/
-│   │   ├── ports.py                   # BleTransportPort / ProfileRepositoryPort（Protocol）
-│   │   ├── device.py                  # scan / connect / disconnect
+│   │   ├── ports.py                   # BleScannerPort / BleTransportPort / ProfileRepositoryPort（Protocol）
+│   │   ├── devices.py                 # スキャンと、デバイスごとのセッションの管理（複数台）
 │   │   ├── connection.py              # 接続・自動再接続・断念・切断（セッション状態機械を駆動）
 │   │   ├── diagnostics.py             # read / subscribe
 │   │   ├── settings.py                # write（暗号化要求のハンドリング）
@@ -41,7 +41,7 @@ ble-diag-console/
 │   │   ├── codec.py                   # プロファイルを走査して value_types を適用する
 │   │   ├── yaml_profile_repository.py # YAML → domain モデル
 │   │   ├── bleak_transport.py         # BleTransportPort の実装
-│   │   └── presenters/               # device / diagnostics / settings / ota / security の ViewModel（Qt 非依存）
+│   │   └── presenters/               # device / diagnostics / settings / ota の ViewModel（Qt 非依存）
 │   ├── infrastructure/
 │   │   ├── container.py               # 依存の配線（DI）
 │   │   └── resources.py               # importlib.resources で同梱プロファイルを読む
@@ -71,9 +71,10 @@ ble-diag-console/
 
 　アプリケーション固有の手順。`domain/` と `ports.py` のみに依存する。ユースケースは機能単位で 6 モジュールにまとめる（1 ファイル 1 ユースケースには割らない）。
 
-- `ports.py`: 外部 I/O の抽象。`BleTransportPort`（scan / connect / discover / read / write / subscribe。connect は切断の通知先を受け取る）、`ProfileRepositoryPort`（プロファイルの取得）を `typing.Protocol` で定義する。
-- `device.py` / `connection.py` / `diagnostics.py` / `settings.py` / `ota.py` / `security.py`: 各機能のユースケース。ポート越しに I/O を要求し、結果を presenter が扱える形で返す。
-- `connection.py`: 1 台分のセッションを受け持つ。transport の切断通知を受けて自動再接続（最大 3 回、待機は 2・4・8 秒）を行い、結果を `domain/session.py` の状態機械に渡す。GUI への組み込みは未実施（2026-12-09 時点）。
+- `ports.py`: 外部 I/O の抽象。`BleScannerPort`（scan。接続とは独立）、`BleTransportPort`（1 台分の connect / discover / read / write / subscribe。connect は切断の通知先を受け取る）、`ProfileRepositoryPort`（プロファイルの取得）を `typing.Protocol` で定義する。
+- `devices.py` / `connection.py` / `diagnostics.py` / `settings.py` / `ota.py` / `security.py`: 各機能のユースケース。ポート越しに I/O を要求し、結果を presenter が扱える形で返す。
+- `connection.py`: 1 台分のセッションを受け持つ。transport の切断通知を受けて自動再接続（最大 3 回、待機は 2・4・8 秒）を行い、結果を `domain/session.py` の状態機械に渡す。接続処理のうち初期値の Read と Notify の購読は、まだ行わない（2026-12-26 時点）。
+- `devices.py`: `DeviceManager` がスキャン結果とデバイスごとのセッションを管理する。接続のたびに新しい transport と `ConnectionSession` を作るため、複数台を同時に接続できる。スキャンし直しても、セッションを持つデバイスは一覧に残す。
 - `security.py`: 接続直後に、プロファイルの `security_probe`（暗号化必須の Read を持つ characteristic）を Read する。macOS の CoreBluetooth は暗号化必須の Read でしか auto-pair しないため、この Read で暗号化を確立してから Settings・OTA の暗号化必須 Write に進む。プロファイルに probe が無ければ何もしない（背景は [docs/design-decisions.md](design-decisions.md) の「既知の制約」）。
 
 ### adapters/
@@ -82,14 +83,14 @@ ble-diag-console/
 
 - `codec.py`: プロファイル定義を走査し、characteristic ごとに `domain/value_types.py` を適用してバイト列と値を相互変換する。scale・sentinel・enum ラベル・const もここで適用する。
 - `yaml_profile_repository.py`: YAML ファイルを読み、検証して `domain` のプロファイルモデルを構築する。`ProfileRepositoryPort` の実装。
-- `bleak_transport.py`: `BleTransportPort` の bleak 実装。ここだけが `bleak` を import する。
-- `presenters/`: ユースケースの出力を GUI 向けに整形する ViewModel。Qt は import しない。GUI（と将来の CLI）はこれを介する。`security_presenter.py` は security probe の結果を接続バーの表示（確立 / 未確立 / 表示なし）に整形する。
+- `bleak_transport.py`: `BleScannerPort`（`BleakDeviceScanner`）と `BleTransportPort`（`BleakTransport`）の bleak 実装。ここだけが `bleak` を import する。
+- `presenters/`: ユースケースの出力を GUI 向けに整形する ViewModel。Qt は import しない。GUI（と将来の CLI）はこれを介する。`device_presenter.py` は、デバイスごとの状態（接続中、再接続中（k/3）、再接続できませんでした）と暗号化の状態を表示の文字列に整形する。
 
 ### infrastructure/ と ui/
 
 　最も外側。フレームワークと配線。
 
-- `infrastructure/container.py`: すべての依存を組み立てる。ポートに具体アダプタを結線し、ユースケースと presenter を生成する。
+- `infrastructure/container.py`: すべての依存を組み立てる。ポートに具体アダプタを結線し、ユースケースと presenter を生成する。Diagnostics・Settings・OTA の presenter は、デバイスのアドレスを受け取り、そのセッションの transport で作る。
 - `infrastructure/resources.py`: `importlib.resources` 経由で同梱プロファイル（`resources/profiles/`）にアクセスする。パッケージデータとして配置しているため .dmg / .msi にそのまま含まれる。
 - `ui/gui/`: PySide6 + `qasync`。ビューは presenter にバインドするだけで、ユースケースを直接呼ばない。
 - `ui/cli/main.py`: 同じユースケースを呼び出す薄い CLI。Qt を必要とせず、実機スモークを実行できる。**未実装**（2026-12-08 時点）。

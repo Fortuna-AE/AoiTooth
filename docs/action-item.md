@@ -1,14 +1,13 @@
 # アクションアイテム
 
-　次に行うことと、まだ決めていないことの一覧（2026-12-09 時点）。実装済みの範囲は [README.md](../README.md) の「状態」、設計の根拠と既知の制約は [docs/design-decisions.md](design-decisions.md) を参照。完了した項目はこの文書から消す。
+　次に行うことと、まだ決めていないことの一覧（2026-12-26 時点）。実装済みの範囲は [README.md](../README.md) の「状態」、設計の根拠と既知の制約は [docs/design-decisions.md](design-decisions.md) を参照。完了した項目はこの文書から消す。
 
 ## 要求仕様への追従
 
-　[docs/20-requirements/requirements.md](20-requirements/requirements.md) の「現行実装との差分」を、次の順で埋める。各項目を 1 ブランチ・1 区切りとする。先頭のセッション状態機械（`domain/session.py`、`application/connection.py`）は `v0.2.0` で実装済みで、GUI への組み込みは 2 と 3 で行う。
+　[docs/20-requirements/requirements.md](20-requirements/requirements.md) の「現行実装との差分」を、次の順で埋める。各項目を 1 ブランチ・1 区切りとする。セッション状態機械（`domain/session.py`、`application/connection.py`）は `v0.2.0` で、複数台対応（`application/devices.py`）は `v0.3.0` で実装済みである。複数台を一覧で表示する画面は 3 で作る。
 
 | 順 | 項目 | 対応する要求 | 主な作業 |
 | --- | --- | --- | --- |
-| 2 | 複数台対応 | `REQ-CON`、`REQ-UI` | デバイスごとに transport とセッションを持つ。`Container` は `BleakTransport` を 1 個だけ持つ構成から、スキャンとセッション群を管理する構成に変える。 |
 | 3 | 画面の骨組み | `REQ-UI`、`REQ-SCN` | 左にデバイス一覧（表示中のデバイスを強調）、右に Diagnostics / OTA の 2 タブを置く。Settings タブは廃止する。 |
 | 4 | Characteristic 表 | `REQ-DIA-03x`、`REQ-WRT` | 行ごとの Read / Notify、値と hex の書き込み、プロファイルに無い characteristic、factory_reset の確認、Notify の ON/OFF の記憶（`QSettings`）を実装する。 |
 | 5 | グラフと記録 | `REQ-DIA-01x`、`REQ-REC` | `pyqtgraph` による推移グラフ、時刻と接続からの経過の切り替え、CSV 保存、自動記録を実装する。 |
