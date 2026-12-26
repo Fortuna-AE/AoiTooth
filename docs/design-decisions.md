@@ -56,10 +56,12 @@
 
 - アプリのバージョンは SemVer（`MAJOR.MINOR.PATCH`）とする。1.0.0 までは 0.x とし、互換性を保証しない。
 - バージョンは `pyproject.toml` の `version` だけに書く。`ble_diag_console.__version__` はインストール済みのメタデータから読み、二重に管理しない。Briefcase も同じ値を使用する。
-- リリースは `main` に `vX.Y.Z` のタグを付けて示す。firmware 側のタグの付け方に合わせた。
-- [docs/action-item.md](action-item.md) の「要求仕様への追従」の項目を 1 つ `main` に入れるごとに MINOR を上げ、不具合修正だけのときは PATCH を上げる。
+- ブランチは [.claude/skills/git-workflow/SKILL.md](../.claude/skills/git-workflow/SKILL.md) の規約に従って運用する。開発の変更は作業ブランチから `develop` に統合し、`main` にはリリースだけを統合する。
+- リリースの単位は、[docs/action-item.md](action-item.md) の「要求仕様への追従」の項目 1 つとする。項目を `develop` に統合したら MINOR を上げてリリースし、不具合修正だけのリリースでは PATCH を上げる。
+- リリースでは、`pyproject.toml` のバージョンを上げる変更を作業ブランチから `develop` に統合し、その `develop` を `main` に統合する。統合したコミットに `vX.Y.Z` の annotated tag を付ける。タグの形式は firmware 側に合わせた。
+- 1.0.0 までのリリースはタグだけとし、配布物は公開しない。配布物を作る Briefcase のパッケージング（着手順 (6)）が未着手のためである。
 - 1.0.0 は、要求仕様への追従を終え、暗号化必須の Write と OTA を実機で確認し、Briefcase で署名済みの配布物を作れた時点とする。
-- `v0.1.0` は、要求仕様より前に作った GUI（着手順 (1)〜(5)）の到達点である（2026-12-09）。
+- `v0.1.0`〜`v0.3.0` は、`develop` を設けた 2026-12-26 より前に、作業ブランチを `main` へ直接統合して付けたタグである。それぞれ、要求仕様より前の GUI（着手順 (1)〜(5)）、セッション状態機械、複数台対応の到達点を示す。タグは移動しないため、このまま残す。`v0.1.0` と `v0.2.0` は push 済みで、`v0.3.0` は未 push である（2026-12-26 時点）。
 - アプリのバージョンと firmware のバージョンは独立に進める。アプリが対応する firmware の契約バージョンは、プロファイルの `targets_firmware_contract` に書く。
 
 ## 開発の進め方
