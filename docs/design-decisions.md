@@ -36,14 +36,16 @@
 - 同梱プロファイルは `src/ble_diag_console/resources/profiles/` にパッケージデータとして置き、`importlib.resources` で読む。.dmg / .msi にそのまま含まれる。
 - firmware 側は、この機械可読プロファイルを C 公開 API と並ぶ契約の一部として管理し、`vX.Y.Z` タグごとにリリース成果物へ添付する予定。ツールは対象 firmware 契約バージョンを明示してこのファイルを vendor する。
 - それができるまでの暫定として、`xiao-esp32c3.yml` は firmware の `docs/bsw/90-reference/ble-gatt-uuids.md` から手書きする。
+- 推移グラフに表示する項目は、プロファイルの characteristic に任意の `chart: true` を書いて示す（2026-12-27）。この印は Notify の初期状態にも用いる（`REQ-DIA-032`）。型が数値で Notify を持つ characteristic を自動でグラフにする案もあったが、その場合 `uptime` や `boot_count` も対象になり、要求の初期状態の表と合わない。firmware はこの欄を無視するため、firmware 契約は変わらない。
 
 ## 既知の制約
 
 - **ペアリング / ボンド管理**: macOS を含む多くの環境で、ボンドの列挙・削除はどの言語からもできない。アプリ内に操作から独立した「ペアリング解除」は用意できない。
   - 当初「暗号化必須の characteristic に触る → OS が Just Works プロンプトを出す」設計を想定していたが、**macOS では成り立たないことを実機で確認した**（2026-09-14）。bleak の CoreBluetooth バックエンドの `pair()` の docstring によると、macOS は明示的なペアリング API を持たず「暗号化必須の **Read** を試みたときに auto-pair する」仕様。security probe 追加前のプロファイルは Write にしか `_ENC` を付けていなかった（Read は全て平文とする firmware 側の要求 `REQ-APP-008` による）ため、macOS からはペアリングを開始するきっかけが無く、暗号化必須 characteristic への Write は常に `ATT 0x0F Insufficient Encryption` で失敗する。ボンド情報を消しても症状は変わらず、失敗後のリトライでも回避できないことを確認済み。
   - **対応方針**: 暗号化必須の Read を持つ専用の「セキュリティ probe」characteristic を新設し（加算的変更）、アプリは接続直後にそれを Read してから他の暗号化必須操作を行う。既存 characteristic の Read フラグを厳格化すると破壊的変更になるため、新設を選んだ。
-  - **アプリ側（実装済み、2026-12-02 時点）**: 同梱プロファイルに `security` service と `security_probe` characteristic（`read_requirement: encryption`）を追加し、`SecuritySession.warm_up()` が接続直後、Diagnostics・Settings・OTA より先にこれを Read する。probe を持たないプロファイル・firmware に対しては何もせず、Read が失敗しても接続処理は継続する（接続バーに「未確立」と表示する）。
+  - **アプリ側（実装済み、2026-12-02 時点）**: 同梱プロファイルに `security` service と `security_probe` characteristic（`read_requirement: encryption`）を追加し、`SecuritySession.warm_up()` が接続直後、Characteristic 表と OTA より先にこれを Read する。probe を持たないプロファイル・firmware に対しては何もせず、Read が失敗しても接続処理は継続する（読み取りのみの状態になり、書き込みを操作できなくする）。
   - **firmware 側（未確認）**: プロファイルと同じ UUID で `BLE_GATT_CHR_F_READ_ENC` 付きの characteristic を実装する必要がある。実装済みかどうかは、このリポジトリからは確認できない。macOS 実機で Write が通るかも未確認であり、Windows 側に同じ制約があるかも未確認。
+- **動きを減らす設定**: 値が変わったときに背景を光らせる表示（`REQ-DIA-014`）は、OS が動きを減らす設定のときは静的な印に替える必要がある。しかし Qt にはこの設定を読む API が無い。そこで、macOS は `defaults read com.apple.universalaccess reduceMotion`、Windows は `SystemParametersInfo` で起動時に 1 回読む（`infrastructure/motion.py`）。読めない環境では通常の表示にする。起動後に OS の設定を変えても、アプリを再起動するまで反映されない。実機の macOS・Windows で設定を切り替えての確認は未実施（2026-12-27 時点）。
 - **OTA スループット**: 現行プロファイルの OTA Data は response 付き Write（約 200 B / 回、毎回往復）であり BLE 律速。転送に数十秒以上かかる。GUI には進捗バー、キャンセル、所要時間の目安を用意する。高速化（MTU 拡大、write-without-response + フロー制御）は firmware 契約の変更を伴うため別途。
 
 ## 要求の決め方と検証
