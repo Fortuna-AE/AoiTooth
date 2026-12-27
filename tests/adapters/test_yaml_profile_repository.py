@@ -2,7 +2,7 @@ import pytest
 
 from ble_diag_console.adapters.yaml_profile_repository import YamlProfileRepository
 from ble_diag_console.domain.errors import ProfileValidationError
-from ble_diag_console.domain.profile import AccessRequirement, Property
+from ble_diag_console.domain.profile import AccessRequirement, Chart, Property
 from ble_diag_console.domain.value_types import INT16, UINT16, StructType, Utf8Type
 from ble_diag_console.infrastructure.resources import bundled_profile_repository
 
@@ -120,17 +120,32 @@ def _one_characteristic(extra: str, value: str = "{type: uint8}") -> str:
 
 
 class TestChart:
-    def test_chart_defaults_to_false(self):
+    def test_chart_defaults_to_none(self):
         profile = YamlProfileRepository.loads(_one_characteristic(""))
-        assert not profile.characteristic("c").chart
+        assert profile.characteristic("c").chart is None
 
-    def test_chart_true_is_read(self):
+    def test_chart_true_has_no_bounds(self):
         profile = YamlProfileRepository.loads(_one_characteristic("        chart: true\n"))
-        assert profile.characteristic("c").chart
+        assert profile.characteristic("c").chart == Chart()
 
-    def test_chart_must_be_a_boolean(self):
-        with pytest.raises(ProfileValidationError, match="'chart' must be true or false"):
-            YamlProfileRepository.loads(_one_characteristic("        chart: yes please\n"))
+    def test_chart_mapping_gives_bounds(self):
+        text = _one_characteristic("        chart: {low: -100, high: -30}\n")
+        chart = YamlProfileRepository.loads(text).characteristic("c").chart
+        assert chart == Chart(low=-100.0, high=-30.0)
+
+    @pytest.mark.parametrize(
+        ("chart", "message"),
+        [
+            ("yes please", "must be true, false or a mapping"),
+            ("{low: 5, high: 5}", "'low' must be less than 'high'"),
+            ("{low: a}", "'low' must be a number"),
+            ("{color: red}", "unknown keys"),
+            ("{threshold: missing}", "is not a characteristic"),
+        ],
+    )
+    def test_invalid_chart_is_rejected(self, chart, message):
+        with pytest.raises(ProfileValidationError, match=message):
+            YamlProfileRepository.loads(_one_characteristic(f"        chart: {chart}\n"))
 
     def test_chart_only_applies_to_integers(self):
         with pytest.raises(ProfileValidationError, match="integer types"):
@@ -138,9 +153,18 @@ class TestChart:
                 _one_characteristic("        chart: true\n", value="{type: utf8}")
             )
 
-    def test_bundled_profile_charts_temperature_free_heap_and_rssi(self):
+    def test_record_only_applies_to_integers_and_structs(self):
+        with pytest.raises(ProfileValidationError, match="integer and struct"):
+            YamlProfileRepository.loads(
+                _one_characteristic("        record: true\n", value="{type: utf8}")
+            )
+
+    def test_bundled_profile_charts_and_records(self):
         from ble_diag_console.infrastructure.resources import bundled_profile_repository
 
         profile = bundled_profile_repository().get("xiao-esp32c3")
-        charted = {c.name for c in profile.characteristics() if c.chart}
-        assert charted == {"temperature", "free_heap", "rssi"}
+        charted = {c.name: c.chart for c in profile.characteristics() if c.chart}
+        recorded = [c.name for c in profile.characteristics() if c.record]
+        assert charted["temperature"].threshold == "temperature_threshold"
+        assert set(charted) == {"temperature", "free_heap", "rssi"}
+        assert recorded == ["temperature", "uptime", "free_heap", "rssi", "ota_status"]

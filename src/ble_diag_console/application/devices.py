@@ -19,6 +19,7 @@ from ..domain.profile import Profile
 from ..domain.session import Phase, SessionState
 from .connection import ConnectionSession
 from .ports import BleScannerPort, BleTransportPort, DiscoveredDevice
+from .recording import Recorder
 
 DEFAULT_SCAN_TIMEOUT = 3.0  # length of one scan round, as in the prototype
 RSSI_HISTORY = 60  # RSSI samples kept per device for the recent trend (REQ-SCN-005)
@@ -65,8 +66,10 @@ class DeviceManager:
         *,
         session_factory: Callable[..., ConnectionSession] = ConnectionSession,
         sleep: Sleep = asyncio.sleep,
+        recorder: Recorder | None = None,
     ) -> None:
         self._scanner = scanner
+        self.recorder = recorder or Recorder()
         self._new_transport = transport_factory
         self._profile = profile
         self._listeners: list[DeviceListener] = []
@@ -130,8 +133,9 @@ class DeviceManager:
         existing = self._sessions.get(address)
         if existing is not None:
             return existing
+        self.recorder.begin(address)  # REQ-REC-003: a new connection, a new recording
         session = self._new_session(
-            self._new_transport(),
+            self.recorder.wrap(address, self._new_transport()),
             self._profile,
             address,
             on_change=lambda state: self._notify(address, state),
@@ -161,6 +165,7 @@ class DeviceManager:
         sessions, self._sessions = list(self._sessions.values()), {}
         for session in sessions:
             await session.shutdown()
+        await self.recorder.shutdown()
 
     def _on_advertisement(self, device: DiscoveredDevice) -> None:
         if self._round is not None:
@@ -179,5 +184,6 @@ class DeviceManager:
         if state.phase is Phase.IDLE and address in self._sessions:
             # A failed first connection or a disconnect ends the session.
             self._sessions.pop(address, None)
+        self.recorder.on_state(address, state)
         for listener in self._listeners:
             listener(address, state)

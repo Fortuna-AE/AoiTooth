@@ -14,6 +14,7 @@ from ..domain.errors import BleDiagError, ProfileValidationError
 from ..domain.profile import (
     AccessRequirement,
     Characteristic,
+    Chart,
     Profile,
     Property,
     Service,
@@ -90,6 +91,7 @@ def _build_profile(data: dict, *, source: str) -> Profile:
             _build_service(raw_service, f"{source}.services[{index}]", seen_names, seen_uuids)
         )
 
+    _check_thresholds(services, source)
     return Profile(
         name=name,
         services=tuple(services),
@@ -185,11 +187,12 @@ def _build_characteristic(
                 f"'const' invalid for value type: {exc}", path=path
             ) from exc
 
-    chart = raw.get("chart", False)
-    if not isinstance(chart, bool):
-        raise ProfileValidationError(f"'chart' must be true or false, got {chart!r}", path=path)
-    if chart and not isinstance(value, IntType):
-        raise ProfileValidationError("'chart' only applies to integer types", path=path)
+    chart = _parse_chart(raw.get("chart", False), value, f"{path}.chart")
+    record = raw.get("record", False)
+    if not isinstance(record, bool):
+        raise ProfileValidationError(f"'record' must be true or false, got {record!r}", path=path)
+    if record and not isinstance(value, (IntType, StructType)):
+        raise ProfileValidationError("'record' only applies to integer and struct types", path=path)
 
     return Characteristic(
         name=name,
@@ -204,7 +207,57 @@ def _build_characteristic(
         sentinels=sentinels,
         const=const,
         chart=chart,
+        record=record,
     )
+
+
+def _parse_chart(raw: object, value: ValueType, path: str) -> Chart | None:
+    if raw is False:
+        return None
+    if not isinstance(value, IntType):
+        raise ProfileValidationError("'chart' only applies to integer types", path=path)
+    if raw is True:
+        return Chart()
+    if not isinstance(raw, dict):
+        raise ProfileValidationError(
+            f"'chart' must be true, false or a mapping, got {raw!r}", path=path
+        )
+    unknown = set(raw) - {"low", "high", "threshold"}
+    if unknown:
+        raise ProfileValidationError(f"unknown keys {sorted(unknown)}", path=path)
+    low, high = raw.get("low"), raw.get("high")
+    for key, bound in (("low", low), ("high", high)):
+        if bound is not None and (isinstance(bound, bool) or not isinstance(bound, (int, float))):
+            raise ProfileValidationError(f"'{key}' must be a number, got {bound!r}", path=path)
+    if low is not None and high is not None and not low < high:
+        raise ProfileValidationError("'low' must be less than 'high'", path=path)
+    threshold = raw.get("threshold")
+    if threshold is not None and not isinstance(threshold, str):
+        raise ProfileValidationError(
+            f"'threshold' must be a characteristic name, got {threshold!r}", path=path
+        )
+    return Chart(
+        low=None if low is None else float(low),
+        high=None if high is None else float(high),
+        threshold=threshold,
+    )
+
+
+def _check_thresholds(services: list[Service], source: str) -> None:
+    """A threshold must name a readable integer characteristic of the same profile."""
+    by_name = {c.name: c for s in services for c in s.characteristics}
+    for c in by_name.values():
+        if c.chart is None or c.chart.threshold is None:
+            continue
+        target = by_name.get(c.chart.threshold)
+        if target is None:
+            raise ProfileValidationError(
+                f"{c.name}: threshold {c.chart.threshold!r} is not a characteristic", path=source
+            )
+        if not target.readable or not isinstance(target.value, IntType):
+            raise ProfileValidationError(
+                f"{c.name}: threshold {target.name!r} must be a readable integer", path=source
+            )
 
 
 def _parse_value(spec: object, path: str) -> ValueType:

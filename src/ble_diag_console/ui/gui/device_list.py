@@ -106,7 +106,7 @@ class DeviceListPanel(QWidget):
         self._title = QLabel("デバイス")
         self._title.setStyleSheet("font-weight: bold;")
         self._scan_button = QPushButton("スキャン")
-        self._scan_button.clicked.connect(self.scan_requested.emit)
+        self._scan_button.clicked.connect(lambda: self.scan_requested.emit())
         self._hint = QLabel()
         self._hint.setWordWrap(True)
         self._hint.setStyleSheet("color: #666666; padding: 8px;")
