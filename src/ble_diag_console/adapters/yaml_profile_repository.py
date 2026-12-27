@@ -185,6 +185,12 @@ def _build_characteristic(
                 f"'const' invalid for value type: {exc}", path=path
             ) from exc
 
+    chart = raw.get("chart", False)
+    if not isinstance(chart, bool):
+        raise ProfileValidationError(f"'chart' must be true or false, got {chart!r}", path=path)
+    if chart and not isinstance(value, IntType):
+        raise ProfileValidationError("'chart' only applies to integer types", path=path)
+
     return Characteristic(
         name=name,
         uuid=uuid,
@@ -197,6 +203,7 @@ def _build_characteristic(
         enum=enum,
         sentinels=sentinels,
         const=const,
+        chart=chart,
     )
 
 

@@ -70,3 +70,41 @@ class InvalidTransitionError(BleDiagError):
         self.phase = phase
         self.ota = ota
         super().__init__(f"{transition} is not allowed in phase={phase}, ota={ota}")
+
+
+# Names as the Bluetooth Core Specification (Vol 3, Part F, 3.4.1.1) gives them,
+# plus the common profile error codes (Core Specification Supplement, Part B).
+ATT_ERROR_NAMES: dict[int, str] = {
+    0x01: "Invalid Handle",
+    0x02: "Read Not Permitted",
+    0x03: "Write Not Permitted",
+    0x04: "Invalid PDU",
+    0x05: "Insufficient Authentication",
+    0x06: "Request Not Supported",
+    0x07: "Invalid Offset",
+    0x08: "Insufficient Authorization",
+    0x09: "Prepare Queue Full",
+    0x0A: "Attribute Not Found",
+    0x0B: "Attribute Not Long",
+    0x0C: "Encryption Key Size Too Short",
+    0x0D: "Invalid Attribute Value Length",
+    0x0E: "Unlikely Error",
+    0x0F: "Insufficient Encryption",
+    0x10: "Unsupported Group Type",
+    0x11: "Insufficient Resources",
+    0x12: "Database Out Of Sync",
+    0x13: "Value Not Allowed",
+    0xFC: "Write Request Rejected",
+    0xFD: "Client Characteristic Configuration Descriptor Improperly Configured",
+    0xFE: "Procedure Already in Progress",
+    0xFF: "Out of Range",
+}
+
+
+class AttError(BleDiagError):
+    """The peer answered a GATT request with an ATT error response."""
+
+    def __init__(self, code: int) -> None:
+        self.code = code
+        self.name = ATT_ERROR_NAMES.get(code, "Unknown Error")
+        super().__init__(f"ATT 0x{code:02X} {self.name}")

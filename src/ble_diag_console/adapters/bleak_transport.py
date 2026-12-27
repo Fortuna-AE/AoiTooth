@@ -8,6 +8,7 @@ This is the only module in the codebase allowed to import ``bleak`` — see
 from bleak import BleakClient, BleakScanner
 from bleak.backends.device import BLEDevice
 from bleak.backends.scanner import AdvertisementData
+from bleak.exc import BleakGATTProtocolError
 
 from ..application.ports import (
     AdvertisementCallback,
@@ -17,7 +18,7 @@ from ..application.ports import (
     DiscoveredService,
     NotifyCallback,
 )
-from ..domain.errors import BleDiagError
+from ..domain.errors import AttError, BleDiagError
 from ..domain.uuids import normalize_uuid
 
 
@@ -126,11 +127,19 @@ class BleakTransport:
         ]
 
     async def read(self, uuid: str) -> bytes:
-        data = await self._require_client().read_gatt_char(uuid)
+        client = self._require_client()
+        try:
+            data = await client.read_gatt_char(uuid)
+        except BleakGATTProtocolError as exc:
+            raise AttError(int(exc.code)) from exc
         return bytes(data)
 
     async def write(self, uuid: str, data: bytes, *, response: bool = True) -> None:
-        await self._require_client().write_gatt_char(uuid, data, response=response)
+        client = self._require_client()
+        try:
+            await client.write_gatt_char(uuid, data, response=response)
+        except BleakGATTProtocolError as exc:
+            raise AttError(int(exc.code)) from exc
 
     async def subscribe(self, uuid: str, callback: NotifyCallback) -> None:
         client = self._require_client()
@@ -138,7 +147,10 @@ class BleakTransport:
         def handler(_sender: object, data: bytearray) -> None:
             callback(bytes(data))
 
-        await client.start_notify(uuid, handler)
+        try:
+            await client.start_notify(uuid, handler)
+        except BleakGATTProtocolError as exc:
+            raise AttError(int(exc.code)) from exc
         self._subscribed.add(uuid)
 
     async def unsubscribe(self, uuid: str) -> None:
