@@ -2,7 +2,7 @@ import asyncio
 
 import pytest
 
-from ble_diag_console.application.devices import DeviceManager, merge_scan
+from ble_diag_console.application.devices import RSSI_HISTORY, DeviceManager, merge_scan
 from ble_diag_console.application.ports import DiscoveredDevice
 from ble_diag_console.domain.session import Phase
 from ble_diag_console.infrastructure.resources import bundled_profile_repository
@@ -19,11 +19,25 @@ C = DiscoveredDevice(address="CC", name=None, rssi=None)
 
 
 class FakeScanner:
+    """Continuous scanner; ``rounds`` lists the advertisements heard during each scan
+    round, delivered while the manager waits for the round to end."""
+
     def __init__(self, *rounds):
         self.rounds = list(rounds)
+        self.callback = None
+        self.starts = 0
+        self.stopped = False
 
-    async def scan(self, timeout=10.0):
-        return self.rounds.pop(0)
+    async def start(self, on_advertisement):
+        self.starts += 1
+        self.callback = on_advertisement
+
+    async def stop(self):
+        self.stopped = True
+
+    async def during_round(self, _timeout):
+        for adv in self.rounds.pop(0):
+            self.callback(adv)
 
 
 class FakeTransport:
@@ -56,7 +70,10 @@ def reset_instances():
 
 
 def manager(profile, *scans, transport=FakeTransport):
-    return DeviceManager(FakeScanner(*scans), transport, profile)
+    scanner = FakeScanner(*scans)
+    m = DeviceManager(scanner, transport, profile, sleep=scanner.during_round)
+    m.fake_scanner = scanner
+    return m
 
 
 def test_merge_scan_keeps_devices_with_a_session():
@@ -166,6 +183,70 @@ def test_link_loss_on_one_device_does_not_touch_the_other(profile):
         return phases
 
     assert asyncio.run(scenario()) == (Phase.RECONNECTING, Phase.CONNECTED)
+
+
+def test_scan_round_lists_what_was_heard_once_each(profile):
+    async def scenario():
+        louder = DiscoveredDevice(address="AA", name="XIAO-A", rssi=-45)
+        m = manager(profile, [A, B, louder])
+        return await m.scan(), m
+
+    entries, m = asyncio.run(scenario())
+    assert [e.address for e in entries] == ["AA", "BB"]
+    assert entries[0].device.rssi == -45  # the latest advertisement wins
+    assert m.scanned and not m.scanning
+
+
+def test_scanner_starts_once_and_keeps_running(profile):
+    async def scenario():
+        m = manager(profile, [A], [A])
+        await m.scan()
+        await m.scan()
+        return m.fake_scanner
+
+    scanner = asyncio.run(scenario())
+    assert scanner.starts == 1
+    assert not scanner.stopped
+
+
+def test_advertisements_between_rounds_refresh_listed_devices_only(profile):
+    async def scenario():
+        m = manager(profile, [A])
+        heard = []
+        m.subscribe_advertisements(heard.append)
+        await m.scan()
+        m.fake_scanner.callback(DiscoveredDevice(address="AA", name="XIAO-A", rssi=-70))
+        m.fake_scanner.callback(B)  # not listed: must wait for the next round
+        return m, heard
+
+    m, heard = asyncio.run(scenario())
+    assert [e.address for e in m.entries] == ["AA"]
+    assert m.entries[0].device.rssi == -70
+    assert m.rssi_history("AA") == (-50, -70)
+    assert heard[-1] == "AA" and "BB" not in heard[1:]
+
+
+def test_rssi_history_is_capped(profile):
+    async def scenario():
+        m = manager(profile, [A])
+        await m.scan()
+        for i in range(RSSI_HISTORY + 5):
+            m.fake_scanner.callback(DiscoveredDevice(address="AA", rssi=-i))
+        return m
+
+    history = asyncio.run(scenario()).rssi_history("AA")
+    assert len(history) == RSSI_HISTORY
+    assert history[-1] == -(RSSI_HISTORY + 4)
+
+
+def test_shutdown_stops_the_scanner(profile):
+    async def scenario():
+        m = manager(profile, [A])
+        await m.scan()
+        await m.shutdown()
+        return m.fake_scanner
+
+    assert asyncio.run(scenario()).stopped
 
 
 def test_shutdown_drops_every_link(profile):

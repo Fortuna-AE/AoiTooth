@@ -3,6 +3,8 @@ import asyncio
 from ble_diag_console.adapters.presenters.device_presenter import (
     DevicePresenter,
     describe,
+    describe_advertisement,
+    list_hint,
     security_text,
     status_text,
 )
@@ -56,8 +58,11 @@ def test_describe_marks_reconnecting_and_lost_rows():
 
 
 class FakeScanner:
-    async def scan(self, timeout=10.0):
-        return [DiscoveredDevice("AA", "XIAO-A", -50)]
+    async def start(self, on_advertisement):
+        self.callback = on_advertisement
+
+    async def stop(self):
+        pass
 
 
 class FakeTransport:
@@ -73,7 +78,13 @@ class FakeTransport:
 
 def test_presenter_reports_row_changes():
     profile = bundled_profile_repository().get("xiao-esp32c3")
-    presenter = DevicePresenter(DeviceManager(FakeScanner(), FakeTransport, profile))
+    scanner = FakeScanner()
+
+    async def during_round(_timeout):
+        scanner.callback(DiscoveredDevice("AA", "XIAO-A", -50))
+
+    manager = DeviceManager(scanner, FakeTransport, profile, sleep=during_round)
+    presenter = DevicePresenter(manager)
     rows = []
     presenter.subscribe(rows.append)
 
@@ -84,3 +95,46 @@ def test_presenter_reports_row_changes():
 
     asyncio.run(scenario())
     assert [r.status for r in rows] == ["接続処理中", "接続中", "未接続"]
+
+
+# ---- advertisement detail and list hint (REQ-SCN-004, REQ-SCN-005) ----
+
+
+def test_advertisement_shows_what_was_advertised():
+    adv = describe_advertisement(
+        DiscoveredDevice(
+            "AA:BB",
+            "XIAO-A",
+            -61,
+            connectable=True,
+            tx_power=4,
+            service_uuids=("0000180f-0000-1000-8000-00805f9b34fb",),
+            manufacturer_data=((0x02E5, b"\x01\x00\x09\x00\x00"),),
+            service_data=(("0000180f-0000-1000-8000-00805f9b34fb", b"\x64"),),
+        ),
+        (-70, -61),
+    )
+    assert (adv.rssi, adv.connectable, adv.tx_power) == ("-61 dBm", "可", "4 dBm")
+    assert adv.manufacturer_data == ("0x02E5: 01 00 09 00 00",)
+    assert adv.service_data == ("0000180f-0000-1000-8000-00805f9b34fb: 64",)
+    assert adv.rssi_history == (-70, -61)
+    assert adv.address_note == ""
+
+
+def test_advertisement_marks_missing_fields():
+    adv = describe_advertisement(DiscoveredDevice("AA:BB"))
+    assert (adv.rssi, adv.tx_power, adv.connectable) == ("—", "—", "不明")
+    assert adv.service_uuids == () and adv.manufacturer_data == ()
+    assert adv.firmware.startswith("—")  # REQ-SCN-007 waits for the format
+
+
+def test_advertisement_explains_a_macos_uuid_address():
+    adv = describe_advertisement(DiscoveredDevice("5F3C2B1A-0000-4000-8000-00805F9B34FB"))
+    assert "macOS" in adv.address_note
+
+
+def test_list_hint():
+    assert list_hint(scanning=False, scanned=False, count=0).startswith("スキャンすると")
+    assert list_hint(scanning=True, scanned=True, count=2) == "スキャン中…"
+    assert "電源と距離" in list_hint(scanning=False, scanned=True, count=0)
+    assert list_hint(scanning=False, scanned=True, count=1) == ""

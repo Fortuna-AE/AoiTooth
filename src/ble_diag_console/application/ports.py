@@ -22,11 +22,19 @@ class ProfileRepositoryPort(Protocol):
 
 @dataclass(frozen=True)
 class DiscoveredDevice:
-    """One device found by a scan, before any connection is made."""
+    """One device as its latest advertisement describes it, before any connection.
+
+    Fields the advertisement did not carry are ``None`` or empty (REQ-SCN-005).
+    """
 
     address: str
     name: str | None = None
     rssi: int | None = None
+    connectable: bool | None = None
+    tx_power: int | None = None
+    service_uuids: tuple[str, ...] = ()
+    manufacturer_data: tuple[tuple[int, bytes], ...] = ()  # (company ID, payload)
+    service_data: tuple[tuple[str, bytes], ...] = ()  # (service UUID, payload)
 
 
 @dataclass(frozen=True)
@@ -55,10 +63,19 @@ NotifyCallback = Callable[[bytes], None]
 DisconnectCallback = Callable[[], None]
 
 
-class BleScannerPort(Protocol):
-    """Finds advertising devices. Needs no connection and can run while connected."""
+AdvertisementCallback = Callable[[DiscoveredDevice], None]
 
-    async def scan(self, timeout: float = 10.0) -> list[DiscoveredDevice]: ...
+
+class BleScannerPort(Protocol):
+    """Receives advertisements continuously (REQ-SCN-006). Needs no connection and
+    can run while devices are connected."""
+
+    async def start(self, on_advertisement: AdvertisementCallback) -> None:
+        """Start scanning; ``on_advertisement`` is called for every advertisement
+        received, from the event loop."""
+        ...
+
+    async def stop(self) -> None: ...
 
 
 class BleTransportPort(Protocol):

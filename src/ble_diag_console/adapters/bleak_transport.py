@@ -6,8 +6,11 @@ This is the only module in the codebase allowed to import ``bleak`` — see
 """
 
 from bleak import BleakClient, BleakScanner
+from bleak.backends.device import BLEDevice
+from bleak.backends.scanner import AdvertisementData
 
 from ..application.ports import (
+    AdvertisementCallback,
     DisconnectCallback,
     DiscoveredCharacteristic,
     DiscoveredDevice,
@@ -24,14 +27,50 @@ class BleConnectionError(BleDiagError):
 
 
 class BleakDeviceScanner:
-    """Scans for advertising devices; independent of any connection."""
+    """Scans continuously for advertising devices; independent of any connection."""
 
-    async def scan(self, timeout: float = 10.0) -> list[DiscoveredDevice]:
-        found = await BleakScanner.discover(timeout=timeout, return_adv=True)
-        return [
-            DiscoveredDevice(address=device.address, name=device.name, rssi=adv.rssi)
-            for device, adv in found.values()
-        ]
+    def __init__(self) -> None:
+        self._scanner: BleakScanner | None = None
+
+    async def start(self, on_advertisement: AdvertisementCallback) -> None:
+        if self._scanner is not None:
+            return
+
+        def detected(device: BLEDevice, adv: AdvertisementData) -> None:
+            on_advertisement(_to_discovered(device, adv))
+
+        self._scanner = BleakScanner(detection_callback=detected)
+        await self._scanner.start()
+
+    async def stop(self) -> None:
+        if self._scanner is not None:
+            scanner, self._scanner = self._scanner, None
+            await scanner.stop()
+
+
+def _to_discovered(device: BLEDevice, adv: AdvertisementData) -> DiscoveredDevice:
+    return DiscoveredDevice(
+        address=device.address,
+        name=adv.local_name or device.name,
+        rssi=adv.rssi,
+        connectable=_connectable(adv),
+        tx_power=adv.tx_power,
+        service_uuids=tuple(normalize_uuid(u) for u in adv.service_uuids),
+        manufacturer_data=tuple(sorted((k, bytes(v)) for k, v in adv.manufacturer_data.items())),
+        service_data=tuple(
+            sorted((normalize_uuid(k), bytes(v)) for k, v in adv.service_data.items())
+        ),
+    )
+
+
+def _connectable(adv: AdvertisementData) -> bool | None:
+    # bleak exposes connectability only through backend data; CoreBluetooth reports it
+    # as kCBAdvDataIsConnectable. Other backends leave it unknown.
+    try:
+        value = adv.platform_data[1].get("kCBAdvDataIsConnectable")
+    except AttributeError, IndexError, KeyError, TypeError:
+        return None
+    return None if value is None else bool(value)
 
 
 class BleakTransport:

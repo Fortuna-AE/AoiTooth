@@ -169,6 +169,7 @@ class SettingsView(QWidget):
         self._presenter = presenter
         values = await presenter.load_current_values()
         self._rebuild_grid(presenter, values)
+        self._scroll.setEnabled(True)
         self._placeholder.hide()
         self._scroll.show()
 
@@ -177,6 +178,12 @@ class SettingsView(QWidget):
         self._clear_grid()
         self._scroll.hide()
         self._placeholder.show()
+
+    async def detach(self) -> None:
+        """Keep the last values on screen but refuse writes while the link is
+        down (REQ-CON-022)."""
+        self._presenter = None
+        self._scroll.setEnabled(False)
 
     def _rebuild_grid(
         self, presenter: SettingsPresenter, values: dict[str, SettingsFieldViewModel]

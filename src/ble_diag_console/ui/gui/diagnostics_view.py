@@ -92,11 +92,16 @@ class DiagnosticsView(QWidget):
     async def unbind(self) -> None:
         """Detach on disconnect: stop Notify subscriptions and go back to the
         placeholder."""
+        await self.detach()
+        self._scroll.hide()
+        self._placeholder.show()
+
+    async def detach(self) -> None:
+        """Stop Notify subscriptions but keep the last values on screen, for a
+        link that dropped and may come back (REQ-CON-022)."""
         if self._presenter is not None:
             await self._presenter.stop_live_updates()
         self._presenter = None
-        self._scroll.hide()
-        self._placeholder.show()
 
     def _on_update(self, name: str, vm: DiagnosticsFieldViewModel) -> None:
         card = self._cards.get(name)
