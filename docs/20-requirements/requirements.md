@@ -448,7 +448,7 @@ quint run docs/20-requirements/formal/session.qnt --invariant=invAll --max-steps
 | --- | --- |
 | Manufacturer data の形式 | **firmware 担当との合意待ち**。試作の提案は、company ID `0x02E5` に続けて [0] 形式バージョン、[1–3] firmware のメジャー・マイナー・パッチ、[4] 状態フラグ（bit0: 前回の起動がエラーで終了、bit1: ロールバック後の起動） |
 | プロファイルにある characteristic がデバイスに無いときの知らせ方 | 保留。プロファイルに無い characteristic の表示方式（`REQ-DIA-020`）とあわせて決める |
-| グラフにする項目をプロファイルに持たせるか | 検討中。案は、型が数値で Notify を持つ characteristic を自動でグラフにし、範囲やしきい値を指定したいものだけプロファイルに任意の `display` 欄を書く方式（firmware は無視する） |
+| グラフの範囲やしきい値をプロファイルに持たせるか | 検討中。グラフにする項目はプロファイルの `chart` 欄で示すことにした（[docs/design-decisions.md](../design-decisions.md) の「プロファイル駆動と契約同期」）。範囲やしきい値を指定する欄を加えるかは、推移グラフの実装時に決める |
 | 自動記録の保存先 | 試作は `~/Documents/ble-diag-console/` を仮に使用。ユーザーが選べるようにするかは未定 |
 | 複数の設定をまとめて適用するか | 検討中。firmware は Write を 1 件ずつ即時に反映するため、真の一括適用には firmware 側の仕組みが要る。複数台を同じ設定に揃える用途があれば、設定一式の保存と読み込みを検討する |
 | OTA の firmware の選び方 | ファイル選択のほかに、リリース一覧から選ぶ必要があるか |
@@ -459,16 +459,14 @@ quint run docs/20-requirements/formal/session.qnt --invariant=invAll --max-steps
 
 ## 現行実装との差分
 
-　現行の Python 実装（`v0.4.0` 時点）は、本書の要求の一部を満たしていない。主な差分は次のとおりであり、実装は本書に合わせて改める。
+　現行の Python 実装（`v0.5.0` 時点）は、本書の要求の一部を満たしていない。主な差分は次のとおりであり、実装は本書に合わせて改める。
 
 | 項目 | 現行実装 | 本書の要求 |
 | --- | --- | --- |
-| タブ構成 | Diagnostics / Settings / OTA | Diagnostics / OTA（書き込みは Characteristic 表に統合） |
-| 値の表示 | read-only な characteristic のカード表示、数値のみ | 推移グラフと Characteristic 表 |
-| 暗号化できないとき | 読み取りのみの状態になり、タブの上部にその旨と「暗号化を再試行」を表示するが、書き込みは操作できる | 書き込みを操作できなくする |
-| 切断時 | 自動再接続（最大 3 回）。再接続中と断念の間は切断前の値を表示し、再接続後は Diagnostics などを結び直す | 加えて、記録と Notify の選択を引き継ぐ |
-| Notify | read-only な characteristic を購読 | グラフの項目のみ初期 ON、行ごとに切り替え可 |
+| 値の表示 | Characteristic 表のみ | 推移グラフを加える |
+| 切断時 | 自動再接続（最大 3 回）。再接続中と断念の間は切断前の値を表示し、再接続後は Notify の選択を引き継いで結び直す | 加えて、記録を引き継ぎ、切断していた間を欠測として残す |
 | 記録・ログ・報告 | なし | CSV、自動記録、BLE ログ、不具合報告 |
+| プロファイルに無い characteristic | 表に載せるが、BLE ログが無いため WARN を出さない | BLE ログに WARN を出す（`REQ-DIA-021`） |
 | 画面の領域 | デバイス一覧、タブ、ステータスバーの 3 領域 | BLE ログを加えた 4 領域と、ステータスバーの「不具合報告…」ボタン |
 | アドバタイズの firmware 情報 | 「—（Manufacturer data の形式が未合意）」と表示する | firmware の版を表示する（`REQ-SCN-007`） |
 | OTA 後 | 完了で終了 | 再接続して firmware_version を確認 |

@@ -214,10 +214,10 @@ class MainWindow(QMainWindow):
             c = self._container
             view = DeviceView(
                 address,
-                diagnostics=lambda: c.new_diagnostics_presenter(address),
-                settings=lambda: c.new_settings_presenter(address),
+                characteristics=lambda: c.new_characteristic_presenter(address),
                 ota=lambda: c.new_ota_presenter(address),
                 status=self.say,
+                reduce_motion=c.reduce_motion,
             )
             view.reconnect_requested.connect(
                 lambda a: asyncio.ensure_future(self.reconnect_device(a))

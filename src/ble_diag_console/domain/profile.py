@@ -40,6 +40,7 @@ class Characteristic:
     enum: dict[int, str] = field(default_factory=dict)
     sentinels: dict[int, str] = field(default_factory=dict)
     const: int | None = None
+    chart: bool = False  # charted, and Notify starts on (REQ-DIA-032)
 
     @property
     def readable(self) -> bool:

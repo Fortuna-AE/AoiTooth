@@ -66,6 +66,18 @@ DisconnectCallback = Callable[[], None]
 AdvertisementCallback = Callable[[DiscoveredDevice], None]
 
 
+class NotifyPreferencesPort(Protocol):
+    """Remembers the Notify ON/OFF a user chose on a row, per profile, across app
+    runs (REQ-DIA-033). ``key`` is the characteristic name, or its UUID for one the
+    profile does not declare."""
+
+    def get(self, profile: str, key: str) -> bool | None:
+        """The remembered choice, or None if the user never toggled this row."""
+        ...
+
+    def set(self, profile: str, key: str, on: bool) -> None: ...
+
+
 class BleScannerPort(Protocol):
     """Receives advertisements continuously (REQ-SCN-006). Needs no connection and
     can run while devices are connected."""

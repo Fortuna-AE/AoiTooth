@@ -102,3 +102,45 @@ class TestValidation:
     def test_non_little_endian_rejected(self):
         with pytest.raises(ProfileValidationError):
             YamlProfileRepository.loads("name: x\nbyte_order: big\nservices: []\n")
+
+
+def _one_characteristic(extra: str, value: str = "{type: uint8}") -> str:
+    return (
+        "name: x\n"
+        "services:\n"
+        "  - name: s\n"
+        '    uuid: "0x1234"\n'
+        "    characteristics:\n"
+        "      - name: c\n"
+        '        uuid: "0x1235"\n'
+        "        properties: [read, notify]\n"
+        f"        value: {value}\n"
+        f"{extra}"
+    )
+
+
+class TestChart:
+    def test_chart_defaults_to_false(self):
+        profile = YamlProfileRepository.loads(_one_characteristic(""))
+        assert not profile.characteristic("c").chart
+
+    def test_chart_true_is_read(self):
+        profile = YamlProfileRepository.loads(_one_characteristic("        chart: true\n"))
+        assert profile.characteristic("c").chart
+
+    def test_chart_must_be_a_boolean(self):
+        with pytest.raises(ProfileValidationError, match="'chart' must be true or false"):
+            YamlProfileRepository.loads(_one_characteristic("        chart: yes please\n"))
+
+    def test_chart_only_applies_to_integers(self):
+        with pytest.raises(ProfileValidationError, match="integer types"):
+            YamlProfileRepository.loads(
+                _one_characteristic("        chart: true\n", value="{type: utf8}")
+            )
+
+    def test_bundled_profile_charts_temperature_free_heap_and_rssi(self):
+        from ble_diag_console.infrastructure.resources import bundled_profile_repository
+
+        profile = bundled_profile_repository().get("xiao-esp32c3")
+        charted = {c.name for c in profile.characteristics() if c.chart}
+        assert charted == {"temperature", "free_heap", "rssi"}

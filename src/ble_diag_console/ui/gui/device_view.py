@@ -11,14 +11,12 @@ from collections.abc import Callable
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QTabWidget, QVBoxLayout, QWidget
 
+from ...adapters.presenters.characteristic_presenter import CharacteristicPresenter
 from ...adapters.presenters.device_presenter import DeviceViewModel
-from ...adapters.presenters.diagnostics_presenter import DiagnosticsPresenter
 from ...adapters.presenters.ota_presenter import OtaPresenter
 from ...adapters.presenters.screen_presenter import Tab
-from ...adapters.presenters.settings_presenter import SettingsPresenter
-from .diagnostics_view import DiagnosticsView
+from .characteristic_table import CharacteristicTable
 from .ota_view import OtaView
-from .settings_view import SettingsView
 
 _NOTICE_STYLE = "background: #fff4e5; color: #8a5300; padding: 6px; border-radius: 4px;"
 _ERROR_STYLE = "background: #fdecea; color: #b3261e; padding: 6px; border-radius: 4px;"
@@ -33,14 +31,14 @@ class DeviceView(QWidget):
         self,
         address: str,
         *,
-        diagnostics: Callable[[], DiagnosticsPresenter],
-        settings: Callable[[], SettingsPresenter],
+        characteristics: Callable[[], CharacteristicPresenter],
         ota: Callable[[], OtaPresenter],
         status: Callable[[str], None],
+        reduce_motion: bool = False,
     ) -> None:
         super().__init__()
         self.address = address
-        self._presenters = (diagnostics, settings, ota)
+        self._presenters = (characteristics, ota)
         self._bound = False
         self._row: DeviceViewModel | None = None
 
@@ -59,14 +57,13 @@ class DeviceView(QWidget):
         for button in (self._retry_button, self._reconnect_button, self._close_button):
             banner.addWidget(button)
 
-        self.diagnostics_view = DiagnosticsView()
-        self.settings_view = SettingsView()
-        self.settings_view.set_status_callback(status)
+        # REQ-UI-001: Diagnostics (the Characteristic table) and OTA.
+        self.table = CharacteristicTable(reduce_motion=reduce_motion)
+        self.table.set_status_callback(status)
         self.ota_view = OtaView()
         self.ota_view.set_status_callback(status)
         self.tabs = QTabWidget()
-        self.tabs.addTab(self.diagnostics_view, "Diagnostics")
-        self.tabs.addTab(self.settings_view, "Settings")
+        self.tabs.addTab(self.table, "Diagnostics")
         self.tabs.addTab(self.ota_view, "OTA")
 
         layout = QVBoxLayout(self)
@@ -80,13 +77,14 @@ class DeviceView(QWidget):
         return self._bound
 
     def open_tab(self, tab: Tab) -> None:
-        index = {Tab.DIAGNOSTICS: 0, Tab.SETTINGS: 1, Tab.OTA: 2}[tab]
+        index = {Tab.DIAGNOSTICS: 0, Tab.OTA: 1}[tab]
         self.tabs.setCurrentIndex(index)
 
     def update_state(self, row: DeviceViewModel) -> None:
         """Follow the session: banner, and rebinding around a reconnect."""
         self._row = row
         self._show_banner(row)
+        self.table.set_writable(row.connected and not row.read_only)  # REQ-WRT-002
         if row.reconnecting and self._bound:
             # The old link and its Notify subscriptions are gone; the last
             # values stay on screen (REQ-CON-022).
@@ -98,25 +96,22 @@ class DeviceView(QWidget):
         if self._bound:
             return
         self._bound = True
-        diagnostics, settings, ota = self._presenters
-        await self.diagnostics_view.bind(diagnostics())
-        await self.settings_view.bind(settings())
+        characteristics, ota = self._presenters
+        await self.table.bind(characteristics())
         await self.ota_view.bind(ota())
 
     async def detach(self) -> None:
         if not self._bound:
             return
         self._bound = False
-        await self.diagnostics_view.detach()
-        await self.settings_view.detach()
+        await self.table.detach()
         await self.ota_view.unbind()
 
     async def unbind(self) -> None:
         if not self._bound:
             return
         self._bound = False
-        await self.diagnostics_view.unbind()
-        await self.settings_view.unbind()
+        await self.table.unbind()
         await self.ota_view.unbind()
 
     def _show_banner(self, row: DeviceViewModel) -> None:

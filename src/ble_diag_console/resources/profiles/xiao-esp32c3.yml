@@ -21,6 +21,7 @@ services:
         uuid: C8462A72-4D09-4AC9-85F8-0E5CB05099CF
         properties: [read, notify]
         value: {type: int16}
+        chart: true  # app-only: charted, Notify on by default
         scale: 0.01
         unit: degC
 
@@ -53,6 +54,7 @@ services:
         uuid: 907E4620-1A7F-47BD-98B2-AE9B8AAD7EC0
         properties: [read, notify]
         value: {type: uint32}
+        chart: true  # app-only: charted, Notify on by default
         unit: B
 
       - name: firmware_version
@@ -74,6 +76,7 @@ services:
         uuid: B0167B74-F268-4A5E-B98A-9C4EA41A182C
         properties: [read, notify]
         value: {type: int8}
+        chart: true  # app-only: charted, Notify on by default
         unit: dBm
         sentinels:
           -128: {meaning: disconnected or read failed}  # INT8_MIN

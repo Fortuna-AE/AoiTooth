@@ -16,7 +16,6 @@ class RightPane(Enum):
 
 class Tab(Enum):
     DIAGNOSTICS = "diagnostics"
-    SETTINGS = "settings"
     OTA = "ota"
 
 
