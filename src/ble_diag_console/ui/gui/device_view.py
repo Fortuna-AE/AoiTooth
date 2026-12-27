@@ -7,16 +7,37 @@ only. Requirement IDs refer to ``docs/20-requirements/requirements.md``.
 
 import asyncio
 from collections.abc import Callable
+from pathlib import Path
+from typing import Protocol
 
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QTabWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QStackedWidget,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+)
 
 from ...adapters.presenters.characteristic_presenter import CharacteristicPresenter
 from ...adapters.presenters.device_presenter import DeviceViewModel
 from ...adapters.presenters.ota_presenter import OtaPresenter
+from ...adapters.presenters.recording_presenter import RecordingPresenter, TimeAxis
 from ...adapters.presenters.screen_presenter import Tab
 from .characteristic_table import CharacteristicTable
+from .charts import ChartsRow, RecordingBar, ZoomView
 from .ota_view import OtaView
+
+
+class TimeAxisSetting(Protocol):
+    def get(self) -> TimeAxis: ...
+    def set(self, axis: TimeAxis) -> None: ...
+
+
+# Asks where to save a CSV, given the suggested file name; None = cancelled.
+AskSavePath = Callable[[str], Path | None]
 
 _NOTICE_STYLE = "background: #fff4e5; color: #8a5300; padding: 6px; border-radius: 4px;"
 _ERROR_STYLE = "background: #fdecea; color: #b3261e; padding: 6px; border-radius: 4px;"
@@ -34,10 +55,17 @@ class DeviceView(QWidget):
         characteristics: Callable[[], CharacteristicPresenter],
         ota: Callable[[], OtaPresenter],
         status: Callable[[str], None],
+        recording: RecordingPresenter,
+        time_axis: TimeAxisSetting,
+        ask_save_path: AskSavePath,
         reduce_motion: bool = False,
     ) -> None:
         super().__init__()
         self.address = address
+        self._recording = recording
+        self._time_axis = time_axis
+        self._ask_save_path = ask_save_path
+        self._status = status
         self._presenters = (characteristics, ota)
         self._bound = False
         self._row: DeviceViewModel | None = None
@@ -57,13 +85,39 @@ class DeviceView(QWidget):
         for button in (self._retry_button, self._reconnect_button, self._close_button):
             banner.addWidget(button)
 
-        # REQ-UI-001: Diagnostics (the Characteristic table) and OTA.
+        # REQ-UI-001: Diagnostics and OTA. Diagnostics is, from the top, the
+        # recording controls, the charts and the Characteristic table.
         self.table = CharacteristicTable(reduce_motion=reduce_motion)
         self.table.set_status_callback(status)
+        self.recording_bar = RecordingBar()
+        self.recording_bar.save_requested.connect(self.save_csv)
+        self.recording_bar.auto_toggled.connect(self.toggle_auto)
+        self.charts = ChartsRow()
+        self.charts.zoom_requested.connect(self.zoom)
+        self.charts.threshold_clicked.connect(self.edit_threshold)
+        self.zoom_view = ZoomView()
+        self.zoom_view.set_axis(time_axis.get())
+        self.zoom_view.back_requested.connect(self.unzoom)
+        self.zoom_view.threshold_clicked.connect(self.edit_threshold)
+        self.zoom_view.axis_changed.connect(self._axis_changed)
+        overview = QWidget()
+        overview_layout = QVBoxLayout(overview)
+        overview_layout.setContentsMargins(0, 0, 0, 0)
+        overview_layout.addWidget(self.charts)
+        overview_layout.addWidget(self.table, 1)
+        self.diagnostics_stack = QStackedWidget()
+        self.diagnostics_stack.addWidget(overview)
+        self.diagnostics_stack.addWidget(self.zoom_view)
+        self._overview = overview
+        diagnostics = QWidget()
+        diagnostics_layout = QVBoxLayout(diagnostics)
+        diagnostics_layout.setContentsMargins(0, 0, 0, 0)
+        diagnostics_layout.addWidget(self.recording_bar)
+        diagnostics_layout.addWidget(self.diagnostics_stack, 1)
         self.ota_view = OtaView()
         self.ota_view.set_status_callback(status)
         self.tabs = QTabWidget()
-        self.tabs.addTab(self.table, "Diagnostics")
+        self.tabs.addTab(diagnostics, "Diagnostics")
         self.tabs.addTab(self.ota_view, "OTA")
 
         layout = QVBoxLayout(self)
@@ -75,6 +129,76 @@ class DeviceView(QWidget):
     @property
     def bound(self) -> bool:
         return self._bound
+
+    # ---- charts and recording ----
+
+    @property
+    def zoomed(self) -> bool:
+        return self.diagnostics_stack.currentWidget() is self.zoom_view
+
+    def refresh_recording(self) -> None:
+        """New rows were recorded: redraw what is on screen."""
+        r, a = self._recording, self.address
+        self.recording_bar.show_state(r.info(a), r.auto_on(a), r.auto_info(a))
+        started = r.started_at(a)
+        if self.zoomed and self.zoom_view.key is not None:
+            chart = r.chart(a, self.zoom_view.key)
+            if chart is not None:
+                self.zoom_view.show_chart(chart, started, r.row_count(a))
+        else:
+            self.charts.show_charts(r.charts(a), started)
+
+    def zoom(self, key: str) -> None:
+        """REQ-DIA-003: one chart over the whole recording."""
+        chart = self._recording.chart(self.address, key)
+        if chart is None:
+            return
+        self.diagnostics_stack.setCurrentWidget(self.zoom_view)
+        self.zoom_view.show_chart(
+            chart, self._recording.started_at(self.address), self._recording.row_count(self.address)
+        )
+        bar = self.zoom_view.scroll.horizontalScrollBar()
+        bar.setValue(bar.maximum())
+        self.zoom_view.setFocus()
+
+    def unzoom(self) -> None:
+        self.diagnostics_stack.setCurrentWidget(self._overview)
+        self.refresh_recording()
+
+    def edit_threshold(self, key: str) -> None:
+        """REQ-DIA-004: the threshold line leads to its write field."""
+        if not key:
+            return
+        self.unzoom()
+        self.table.focus_row(key)
+
+    def _axis_changed(self, axis: TimeAxis) -> None:
+        self._time_axis.set(axis)
+        self.refresh_recording()
+
+    def save_csv(self) -> None:
+        """REQ-REC-001."""
+        name, _ = self._recording.csv(self.address)
+        path = self._ask_save_path(name)
+        if path is None:
+            return
+        try:
+            message = self._recording.save_csv(self.address, path)
+        except OSError as exc:
+            message = f"保存できませんでした: {exc}"
+        self.recording_bar.message.setText(message)
+        self._status(message)
+
+    def toggle_auto(self, on: bool) -> None:
+        """REQ-REC-010."""
+        r, a = self._recording, self.address
+        try:
+            message = r.start_auto(a) if on else r.stop_auto(a)
+        except OSError as exc:
+            message = f"自動記録を開始できませんでした: {exc}"
+        if message:
+            self._status(message)
+        self.refresh_recording()
 
     def open_tab(self, tab: Tab) -> None:
         index = {Tab.DIAGNOSTICS: 0, Tab.OTA: 1}[tab]

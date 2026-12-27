@@ -6,10 +6,12 @@ button of REQ-UI-001 / REQ-UI-005 come with the BLE log work.
 """
 
 import asyncio
+from pathlib import Path
 
 from PySide6.QtCore import QEvent, QObject, Qt
 from PySide6.QtGui import QCloseEvent, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
+    QFileDialog,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -37,6 +39,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self._container = container
         self._devices = container.device_presenter
+        self._recording = container.recording_presenter
         self._screen = ScreenPresenter()
         self._views: dict[str, DeviceView] = {}
 
@@ -79,6 +82,7 @@ class MainWindow(QMainWindow):
         self._placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._placeholder.setStyleSheet("color: #888888;")
         self.advertisement_view = AdvertisementView()
+        self.advertisement_view.save_previous_requested.connect(self._save_previous)
         self.stack = QStackedWidget()
         self.stack.addWidget(self._placeholder)
         self.stack.addWidget(self.advertisement_view)
@@ -103,6 +107,9 @@ class MainWindow(QMainWindow):
         QShortcut(LIST_TOGGLE_KEY, self, activated=self.toggle_list)
         self._devices.subscribe(self._on_device_changed)
         self._devices.subscribe_advertisements(self._on_advertisement)
+        self._recording.subscribe(self._on_recorded)
+        self._recording.subscribe_messages(self._on_recording_message)
+        self._recording_notes: dict[str, str] = {}
         self.list_panel.set_rows([], self._devices.hint(), scanning=False)
         self._refresh_right()
         self.say("デバイス未接続")
@@ -151,12 +158,15 @@ class MainWindow(QMainWindow):
         self.say(f"{label} に接続しました")
 
     async def disconnect_device(self, address: str) -> None:
+        self._recording_notes.pop(address, None)  # keep only what this disconnect causes
         try:
             await self._devices.disconnect(address)
         except InvalidTransitionError:
             self.say("OTA の間は切断できません")
             return
-        self.say("切断しました")
+        # REQ-REC-013: say that the auto-recording stopped along with the disconnect.
+        note = self._recording_notes.pop(address, "")
+        self.say(f"切断しました。{note}" if note else "切断しました")
 
     async def reconnect_device(self, address: str) -> None:
         await self._devices.reconnect(address)
@@ -177,6 +187,38 @@ class MainWindow(QMainWindow):
             self.list_panel.hide()
             self._divider.hide()
         self._refresh_right()
+
+    def ask_save_path(self, suggested: str) -> Path | None:
+        """Where to save a CSV; tests replace this to skip the dialog."""
+        path, _ = QFileDialog.getSaveFileName(
+            self, "CSV で保存", str(Path.home() / suggested), "CSV (*.csv)"
+        )
+        return Path(path) if path else None
+
+    def _save_previous(self) -> None:
+        """REQ-REC-003: save the last connection's recording from the advertisement view."""
+        address = self._screen.screen.viewed
+        if address is None:
+            return
+        name, _ = self._recording.csv(address)
+        path = self.ask_save_path(name)
+        if path is None:
+            return
+        try:
+            message = self._recording.save_csv(address, path)
+        except OSError as exc:
+            message = f"保存できませんでした: {exc}"
+        self.advertisement_view.previous_message.setText(message)
+        self.say(message)
+
+    def _on_recording_message(self, address: str, message: str) -> None:
+        self._recording_notes[address] = message
+        self.say(message)
+
+    def _on_recorded(self, address: str) -> None:
+        view = self._views.get(address)
+        if view is not None and self._screen.is_viewed(address):
+            view.refresh_recording()
 
     def say(self, text: str) -> None:
         """REQ-UI-005: the result of the last operation, as a sentence."""
@@ -217,6 +259,9 @@ class MainWindow(QMainWindow):
                 characteristics=lambda: c.new_characteristic_presenter(address),
                 ota=lambda: c.new_ota_presenter(address),
                 status=self.say,
+                recording=c.recording_presenter,
+                time_axis=c.time_axis,
+                ask_save_path=lambda name: self.ask_save_path(name),
                 reduce_motion=c.reduce_motion,
             )
             view.reconnect_requested.connect(
@@ -244,10 +289,12 @@ class MainWindow(QMainWindow):
         pane = self._screen.right_pane(has_session=bool(row and row.has_session))
         if pane is RightPane.DEVICE and address in self._views:
             self.stack.setCurrentWidget(self._views[address])
+            self._views[address].refresh_recording()
         elif pane is RightPane.ADVERTISEMENT and address is not None:
             adv = self._devices.advertisement(address)
             if adv is not None:
                 self.advertisement_view.show_advertisement(adv)
+            self.advertisement_view.show_previous(self._recording.previous_info(address))
             self.stack.setCurrentWidget(self.advertisement_view)
         else:
             self.stack.setCurrentWidget(self._placeholder)

@@ -141,7 +141,7 @@ class CharacteristicSession:
         remembered = self._preferences.get(self._profile.name, row.key)
         if remembered is not None:
             return remembered
-        return bool(row.characteristic and row.characteristic.chart)
+        return row.characteristic is not None and row.characteristic.chart is not None
 
     def is_subscribed(self, row: TableRow) -> bool:
         return row.uuid in self._subscribed

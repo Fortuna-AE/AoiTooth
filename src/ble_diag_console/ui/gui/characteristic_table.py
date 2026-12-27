@@ -96,7 +96,7 @@ class _Row:
         for widget in (self.value, self.raw, self.updated):
             box.addWidget(widget)
         box.addLayout(controls)
-        self._flash = QVariantAnimation()
+        self._flash = QVariantAnimation(self.value)  # dies with the label
         self._flash.setDuration(_FLASH_MS)
         self._flash.setStartValue(1.0)
         self._flash.setEndValue(0.0)
@@ -401,6 +401,18 @@ class CharacteristicTable(QWidget):
 
     def row(self, key: str) -> _Row:
         return self._rows[key]
+
+    def focus_row(self, key: str) -> None:
+        """Scroll to a row's write field and put the cursor in it (REQ-DIA-004)."""
+        row = self._rows.get(key)
+        if row is None:
+            return
+        if row.mode_buttons is not None and not row.mode_buttons[0].isChecked():
+            row.mode_buttons[0].click()
+        self._scroll.ensureWidgetVisible(row.write_box)
+        editor = row.value_edit or row.hex_edit
+        if editor is not None:
+            editor.setFocus()
 
     @property
     def row_keys(self) -> list[str]:

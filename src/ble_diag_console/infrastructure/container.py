@@ -8,17 +8,20 @@ every connected device gets its own
 """
 
 from functools import cached_property
+from pathlib import Path
 
 from ..adapters.bleak_transport import BleakDeviceScanner, BleakTransport
 from ..adapters.codec import Codec
 from ..adapters.presenters.characteristic_presenter import CharacteristicPresenter
 from ..adapters.presenters.device_presenter import DevicePresenter
 from ..adapters.presenters.ota_presenter import OtaPresenter
+from ..adapters.presenters.recording_presenter import RecordingPresenter
 from ..application.characteristics import CharacteristicSession
 from ..application.devices import DeviceManager
 from ..application.ota import OtaSession
 from ..application.ports import BleTransportPort, NotifyPreferencesPort
 from ..domain.profile import Profile
+from .display_preferences import QSettingsTimeAxis
 from .motion import reduce_motion
 from .notify_preferences import QSettingsNotifyPreferences
 from .resources import bundled_profile_repository
@@ -41,6 +44,16 @@ class Container:
     @cached_property
     def device_presenter(self) -> DevicePresenter:
         return DevicePresenter(self.devices)
+
+    @cached_property
+    def recording_presenter(self) -> RecordingPresenter:
+        """Auto-recordings go to a fixed folder; letting the user choose is undecided."""
+        directory = Path.home() / "Documents" / "ble-diag-console"
+        return RecordingPresenter(self.devices, self.profile, directory=directory)
+
+    @cached_property
+    def time_axis(self) -> QSettingsTimeAxis:
+        return QSettingsTimeAxis()
 
     @cached_property
     def notify_preferences(self) -> NotifyPreferencesPort:

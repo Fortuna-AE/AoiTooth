@@ -34,20 +34,23 @@ ble-diag-console/
 │   │   ├── devices.py                 # スキャンと、デバイスごとのセッションの管理（複数台）
 │   │   ├── connection.py              # 接続・自動再接続・断念・切断（セッション状態機械を駆動）
 │   │   ├── characteristics.py         # Characteristic 表の構成と、行ごとの Read / Write / Notify
+│   │   ├── recording.py               # デバイスごとの記録（1 秒 1 行）
 │   │   ├── ota.py                     # 進捗コールバック付き OTA オーケストレーション
 │   │   └── security.py                # 接続直後の security probe の Read（暗号化の確立）
 │   ├── adapters/
 │   │   ├── codec.py                   # プロファイルを走査して value_types を適用する
 │   │   ├── yaml_profile_repository.py # YAML → domain モデル
 │   │   ├── bleak_transport.py         # BleTransportPort の実装
-│   │   └── presenters/               # device / screen / characteristic / ota の ViewModel（Qt 非依存）
+│   │   ├── recording_csv.py           # 記録の CSV と自動記録のファイル
+│   │   └── presenters/               # device / screen / characteristic / recording / ota の ViewModel（Qt 非依存）
 │   ├── infrastructure/
 │   │   ├── container.py               # 依存の配線（DI）
 │   │   ├── notify_preferences.py      # Notify の ON/OFF の記憶（QSettings）
+│   │   ├── display_preferences.py     # 時刻表示の設定の記憶（QSettings）
 │   │   ├── motion.py                  # OS の「動きを減らす」設定の読み取り
 │   │   └── resources.py               # importlib.resources で同梱プロファイルを読む
 │   ├── ui/
-│   │   ├── gui/                       # app.py（qasync 起動）/ main_window / device_list / characteristic_table / *_view
+│   │   ├── gui/                       # app.py（qasync 起動）/ main_window / device_list / characteristic_table / charts / *_view
 │   │   └── cli/main.py               # 同じユースケースを呼び出す薄い CLI（未実装）
 │   ├── resources/profiles/
 │   │   └── xiao-esp32c3.yml           # パッケージデータとして同梱
@@ -77,6 +80,7 @@ ble-diag-console/
 - `connection.py`: 1 台分のセッションを受け持つ。transport の切断通知を受けて自動再接続（最大 3 回、待機は 2・4・8 秒）を行い、結果を `domain/session.py` の状態機械に渡す。接続処理のうち初期値の Read と Notify の購読は、まだ行わない（2026-12-26 時点）。
 - `devices.py`: `DeviceManager` がスキャン結果とデバイスごとのセッションを管理する。接続のたびに新しい transport と `ConnectionSession` を作るため、複数台を同時に接続できる。スキャナは最初の「スキャン」で起動したまま止めない。一覧に載せるデバイスは「スキャン」1 回分（3 秒）に届いたアドバタイズで決め、それ以外の時間に届いたアドバタイズは一覧にあるデバイスの RSSI と内容の更新にだけ用いる。RSSI はデバイスごとに直近 60 件を保持する。スキャンし直しても、セッションを持つデバイスは一覧に残す。
 - `characteristics.py`: discover の結果をプロファイルと照合し、Characteristic 表の構成（service ごとの区切りと並び）を決める。discover で得られるのは UUID と Properties だけであり、名前と型はプロファイルとの照合で決まる。プロファイルに無い characteristic も UUID で表に載せ、Read・Write・Notify を行える。Notify の初期状態は、ユーザーが行で切り替えた記憶があればそれに従い、無ければプロファイルの `chart` に従う。
+- `recording.py`: `Recorder` が、デバイスごとに接続開始から 1 秒 1 行の記録を持つ。値は transport を包んで受け取るため、Characteristic 表の Notify も OTA が自ら行う `ota_status` の購読も記録に入る。その秒に Notify で届かなかった値と、切断していた秒は欠測とする。記録はセッションが終わっても残し、同じデバイスへ次に接続したときに破棄する。
 - `security.py`: 接続直後に、プロファイルの `security_probe`（暗号化必須の Read を持つ characteristic）を Read する。macOS の CoreBluetooth は暗号化必須の Read でしか auto-pair しないため、この Read で暗号化を確立してから、設定の characteristic と OTA の暗号化必須 Write に進む。プロファイルに probe が無ければ何もしない（背景は [docs/design-decisions.md](design-decisions.md) の「既知の制約」）。
 
 ### adapters/
@@ -86,7 +90,8 @@ ble-diag-console/
 - `codec.py`: プロファイル定義を走査し、characteristic ごとに `domain/value_types.py` を適用してバイト列と値を相互変換する。scale・sentinel・enum ラベル・const もここで適用する。
 - `yaml_profile_repository.py`: YAML ファイルを読み、検証して `domain` のプロファイルモデルを構築する。`ProfileRepositoryPort` の実装。
 - `bleak_transport.py`: `BleScannerPort`（`BleakDeviceScanner`）と `BleTransportPort`（`BleakTransport`）の bleak 実装。ここだけが `bleak` を import する。firmware が ATT エラーで応答した Read・Write・Notify の開始は、コードと名前を持つ `AttError`（`domain/errors.py`）に変換する。
-- `presenters/`: ユースケースの出力を GUI 向けに整形する ViewModel。Qt は import しない。GUI（と将来の CLI）はこれを介する。`device_presenter.py` は、デバイスごとの状態（接続中、再接続中（k/3）、再接続できませんでした）と暗号化の状態を表示の文字列に整形し、アドバタイズの内容を詳細表示用に整形する。`screen_presenter.py` は、右側に何を表示するか（何も無い、アドバタイズ、デバイスのタブ）と、デバイス一覧の表示・非表示を決める。`characteristic_presenter.py` は、Characteristic 表の行ごとに、デコードした値・生の値・最終更新・書き込み欄の種類を整形し、書き込む値と hex の入力を検証する。
+- `recording_csv.py`: プロファイルの `record` から CSV の列を決め、記録を CSV の文字列にする。自動記録では、記録に行が増えるたびにファイルへ書き足す。
+- `presenters/`: ユースケースの出力を GUI 向けに整形する ViewModel。Qt は import しない。GUI（と将来の CLI）はこれを介する。`device_presenter.py` は、デバイスごとの状態（接続中、再接続中（k/3）、再接続できませんでした）と暗号化の状態を表示の文字列に整形し、アドバタイズの内容を詳細表示用に整形する。`screen_presenter.py` は、右側に何を表示するか（何も無い、アドバタイズ、デバイスのタブ）と、デバイス一覧の表示・非表示を決める。`recording_presenter.py` は、記録から推移グラフの棒・しきい値・統計を作り、CSV の保存と自動記録を受け持つ。`characteristic_presenter.py` は、Characteristic 表の行ごとに、デコードした値・生の値・最終更新・書き込み欄の種類を整形し、書き込む値と hex の入力を検証する。
 
 ### infrastructure/ と ui/
 
@@ -94,9 +99,10 @@ ble-diag-console/
 
 - `infrastructure/container.py`: すべての依存を組み立てる。ポートに具体アダプタを結線し、ユースケースと presenter を生成する。Characteristic 表と OTA の presenter は、デバイスのアドレスを受け取り、そのセッションの transport で作る。
 - `infrastructure/notify_preferences.py`: `NotifyPreferencesPort` を `QSettings` で実装する。記憶はプロファイル単位で、キーは characteristic 名（プロファイルに無いものは UUID）である。
+- `infrastructure/display_preferences.py`: グラフの拡大表示の目盛りに使用する時刻表示の設定（時刻、接続からの経過）を `QSettings` で記憶する。BLE ログの時刻表示と共通の設定である。
 - `infrastructure/motion.py`: OS の「動きを減らす」設定を読む。Qt にはこの設定を読む API が無いため、macOS は `defaults` コマンド、Windows は `SystemParametersInfo` で読む。読めなければ「減らさない」として扱う。
 - `infrastructure/resources.py`: `importlib.resources` 経由で同梱プロファイル（`resources/profiles/`）にアクセスする。パッケージデータとして配置しているため .dmg / .msi にそのまま含まれる。
-- `ui/gui/`: PySide6 + `qasync`。ビューは presenter にバインドするだけで、ユースケースを直接呼ばない。`main_window.py` は左に `device_list.py` のデバイス一覧、右に表示中のデバイスの画面を置く。右側の画面は、未接続のデバイスでは `advertisement_view.py`、セッションを持つデバイスでは `device_view.py` である。`DeviceView` はデバイスごとに 1 つ作り、タブと入力内容を保持したまま切り替える。タブは Diagnostics と OTA の 2 つで、Diagnostics タブには `characteristic_table.py` の Characteristic 表を置く。表の行は、再接続しても構成が同じであれば作り直さず、入力中の値を保持する。
+- `ui/gui/`: PySide6 + `qasync`。ビューは presenter にバインドするだけで、ユースケースを直接呼ばない。`main_window.py` は左に `device_list.py` のデバイス一覧、右に表示中のデバイスの画面を置く。右側の画面は、未接続のデバイスでは `advertisement_view.py`、セッションを持つデバイスでは `device_view.py` である。`DeviceView` はデバイスごとに 1 つ作り、タブと入力内容を保持したまま切り替える。タブは Diagnostics と OTA の 2 つで、Diagnostics タブには、上から記録の操作、`charts.py` の推移グラフ、`characteristic_table.py` の Characteristic 表を置く。グラフは `QPainter` で描き、押すと接続開始からの拡大表示に切り替える。表の行は、再接続しても構成が同じであれば作り直さず、入力中の値を保持する。
 - `ui/cli/main.py`: 同じユースケースを呼び出す薄い CLI。Qt を必要とせず、実機スモークを実行できる。**未実装**（2026-12-08 時点）。
 - `__main__.py`: composition root。`container` を構築し、UI を起動するだけ。
 

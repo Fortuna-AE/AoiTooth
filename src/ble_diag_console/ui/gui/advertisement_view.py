@@ -4,9 +4,9 @@ Binds to :class:`~ble_diag_console.adapters.presenters.device_presenter.Advertis
 only.
 """
 
-from PySide6.QtCore import QPointF, Qt
+from PySide6.QtCore import QPointF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPen
-from PySide6.QtWidgets import QFormLayout, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFormLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from ...adapters.presenters.device_presenter import AdvertisementViewModel
 
@@ -47,8 +47,26 @@ class RssiTrend(QWidget):
 
 
 class AdvertisementView(QWidget):
+    save_previous_requested = Signal()
+
     def __init__(self) -> None:
         super().__init__()
+        # REQ-REC-003: the last connection's recording, until the next connect.
+        self.previous_info = QLabel()
+        self.previous_info.setWordWrap(True)
+        self.previous_message = QLabel()
+        self.previous_save = QPushButton("CSV で保存")
+        self.previous_save.clicked.connect(lambda: self.save_previous_requested.emit())
+        self.previous = QWidget()
+        previous = QHBoxLayout(self.previous)
+        previous.setContentsMargins(8, 6, 8, 6)
+        previous.addWidget(self.previous_info, 1)
+        previous.addWidget(self.previous_message)
+        previous.addWidget(self.previous_save)
+        self.previous.setObjectName("previous")
+        self.previous.setStyleSheet("QWidget#previous { background: #eef4ff; border-radius: 4px; }")
+        self.previous.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        self.previous.hide()
         self._title = QLabel()
         self._title.setStyleSheet("font-size: 16px; font-weight: bold;")
         self._note = QLabel("接続せずに得られる情報（アドバタイズ）")
@@ -87,10 +105,17 @@ class AdvertisementView(QWidget):
         form.addRow("Manufacturer data", self._fields["manufacturer_data"])
         form.addRow("Service data", self._fields["service_data"])
         layout = QVBoxLayout(self)
+        layout.addWidget(self.previous)
         layout.addWidget(self._title)
         layout.addWidget(self._note)
         layout.addLayout(form)
         layout.addStretch()
+
+    def show_previous(self, info: str | None) -> None:
+        if self.previous_info.text() != (info or ""):
+            self.previous_message.setText("")
+        self.previous_info.setText(info or "")
+        self.previous.setVisible(bool(info))
 
     def show_advertisement(self, adv: AdvertisementViewModel) -> None:
         self._title.setText(adv.label)

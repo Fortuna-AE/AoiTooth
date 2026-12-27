@@ -13,6 +13,10 @@ description: XIAO ESP32C3 firmware BLE GATT contract
 targets_firmware_contract: "0.8.0"
 byte_order: little
 
+# `chart` and `record` are read by this app only (the firmware ignores them):
+# `chart` plots the characteristic and starts its Notify on connect; `record`
+# makes it a column of the CSV recording. See docs/gatt-profile-format.md.
+
 services:
   - name: diagnostics
     uuid: B4729BF7-3ADA-4B0B-9181-B980131E6466
@@ -21,7 +25,8 @@ services:
         uuid: C8462A72-4D09-4AC9-85F8-0E5CB05099CF
         properties: [read, notify]
         value: {type: int16}
-        chart: true  # app-only: charted, Notify on by default
+        chart: {low: 20, high: 50, threshold: temperature_threshold}
+        record: true
         scale: 0.01
         unit: degC
 
@@ -49,12 +54,14 @@ services:
         properties: [read, notify]
         value: {type: uint32}
         unit: s
+        record: true
 
       - name: free_heap
         uuid: 907E4620-1A7F-47BD-98B2-AE9B8AAD7EC0
         properties: [read, notify]
         value: {type: uint32}
-        chart: true  # app-only: charted, Notify on by default
+        chart: {low: 0, high: 262144}
+        record: true
         unit: B
 
       - name: firmware_version
@@ -76,7 +83,8 @@ services:
         uuid: B0167B74-F268-4A5E-B98A-9C4EA41A182C
         properties: [read, notify]
         value: {type: int8}
-        chart: true  # app-only: charted, Notify on by default
+        chart: {low: -100, high: -30}
+        record: true
         unit: dBm
         sentinels:
           -128: {meaning: disconnected or read failed}  # INT8_MIN
@@ -170,3 +178,4 @@ services:
           fields:
             - {name: state, type: uint8}
             - {name: bytes_written, type: uint32}
+        record: true
