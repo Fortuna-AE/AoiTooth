@@ -41,12 +41,12 @@ ble-diag-console/
 │   │   ├── codec.py                   # プロファイルを走査して value_types を適用する
 │   │   ├── yaml_profile_repository.py # YAML → domain モデル
 │   │   ├── bleak_transport.py         # BleTransportPort の実装
-│   │   └── presenters/               # device / diagnostics / settings / ota の ViewModel（Qt 非依存）
+│   │   └── presenters/               # device / screen / diagnostics / settings / ota の ViewModel（Qt 非依存）
 │   ├── infrastructure/
 │   │   ├── container.py               # 依存の配線（DI）
 │   │   └── resources.py               # importlib.resources で同梱プロファイルを読む
 │   ├── ui/
-│   │   ├── gui/                       # app.py（qasync 起動）/ main_window / *_view
+│   │   ├── gui/                       # app.py（qasync 起動）/ main_window / device_list / *_view
 │   │   └── cli/main.py               # 同じユースケースを呼び出す薄い CLI（未実装）
 │   ├── resources/profiles/
 │   │   └── xiao-esp32c3.yml           # パッケージデータとして同梱
@@ -71,10 +71,10 @@ ble-diag-console/
 
 　アプリケーション固有の手順。`domain/` と `ports.py` のみに依存する。ユースケースは機能単位で 6 モジュールにまとめる（1 ファイル 1 ユースケースには割らない）。
 
-- `ports.py`: 外部 I/O の抽象。`BleScannerPort`（scan。接続とは独立）、`BleTransportPort`（1 台分の connect / discover / read / write / subscribe。connect は切断の通知先を受け取る）、`ProfileRepositoryPort`（プロファイルの取得）を `typing.Protocol` で定義する。
+- `ports.py`: 外部 I/O の抽象。`BleScannerPort`（継続スキャンの start / stop。アドバタイズを 1 件ずつ通知先へ渡す。接続とは独立）、`BleTransportPort`（1 台分の connect / discover / read / write / subscribe。connect は切断の通知先を受け取る）、`ProfileRepositoryPort`（プロファイルの取得）を `typing.Protocol` で定義する。
 - `devices.py` / `connection.py` / `diagnostics.py` / `settings.py` / `ota.py` / `security.py`: 各機能のユースケース。ポート越しに I/O を要求し、結果を presenter が扱える形で返す。
 - `connection.py`: 1 台分のセッションを受け持つ。transport の切断通知を受けて自動再接続（最大 3 回、待機は 2・4・8 秒）を行い、結果を `domain/session.py` の状態機械に渡す。接続処理のうち初期値の Read と Notify の購読は、まだ行わない（2026-12-26 時点）。
-- `devices.py`: `DeviceManager` がスキャン結果とデバイスごとのセッションを管理する。接続のたびに新しい transport と `ConnectionSession` を作るため、複数台を同時に接続できる。スキャンし直しても、セッションを持つデバイスは一覧に残す。
+- `devices.py`: `DeviceManager` がスキャン結果とデバイスごとのセッションを管理する。接続のたびに新しい transport と `ConnectionSession` を作るため、複数台を同時に接続できる。スキャナは最初の「スキャン」で起動したまま止めない。一覧に載せるデバイスは「スキャン」1 回分（3 秒）に届いたアドバタイズで決め、それ以外の時間に届いたアドバタイズは一覧にあるデバイスの RSSI と内容の更新にだけ用いる。RSSI はデバイスごとに直近 60 件を保持する。スキャンし直しても、セッションを持つデバイスは一覧に残す。
 - `security.py`: 接続直後に、プロファイルの `security_probe`（暗号化必須の Read を持つ characteristic）を Read する。macOS の CoreBluetooth は暗号化必須の Read でしか auto-pair しないため、この Read で暗号化を確立してから Settings・OTA の暗号化必須 Write に進む。プロファイルに probe が無ければ何もしない（背景は [docs/design-decisions.md](design-decisions.md) の「既知の制約」）。
 
 ### adapters/
@@ -84,7 +84,7 @@ ble-diag-console/
 - `codec.py`: プロファイル定義を走査し、characteristic ごとに `domain/value_types.py` を適用してバイト列と値を相互変換する。scale・sentinel・enum ラベル・const もここで適用する。
 - `yaml_profile_repository.py`: YAML ファイルを読み、検証して `domain` のプロファイルモデルを構築する。`ProfileRepositoryPort` の実装。
 - `bleak_transport.py`: `BleScannerPort`（`BleakDeviceScanner`）と `BleTransportPort`（`BleakTransport`）の bleak 実装。ここだけが `bleak` を import する。
-- `presenters/`: ユースケースの出力を GUI 向けに整形する ViewModel。Qt は import しない。GUI（と将来の CLI）はこれを介する。`device_presenter.py` は、デバイスごとの状態（接続中、再接続中（k/3）、再接続できませんでした）と暗号化の状態を表示の文字列に整形する。
+- `presenters/`: ユースケースの出力を GUI 向けに整形する ViewModel。Qt は import しない。GUI（と将来の CLI）はこれを介する。`device_presenter.py` は、デバイスごとの状態（接続中、再接続中（k/3）、再接続できませんでした）と暗号化の状態を表示の文字列に整形し、アドバタイズの内容を詳細表示用に整形する。`screen_presenter.py` は、右側に何を表示するか（何も無い、アドバタイズ、デバイスのタブ）と、デバイス一覧の表示・非表示を決める。
 
 ### infrastructure/ と ui/
 
@@ -92,7 +92,7 @@ ble-diag-console/
 
 - `infrastructure/container.py`: すべての依存を組み立てる。ポートに具体アダプタを結線し、ユースケースと presenter を生成する。Diagnostics・Settings・OTA の presenter は、デバイスのアドレスを受け取り、そのセッションの transport で作る。
 - `infrastructure/resources.py`: `importlib.resources` 経由で同梱プロファイル（`resources/profiles/`）にアクセスする。パッケージデータとして配置しているため .dmg / .msi にそのまま含まれる。
-- `ui/gui/`: PySide6 + `qasync`。ビューは presenter にバインドするだけで、ユースケースを直接呼ばない。
+- `ui/gui/`: PySide6 + `qasync`。ビューは presenter にバインドするだけで、ユースケースを直接呼ばない。`main_window.py` は左に `device_list.py` のデバイス一覧、右に表示中のデバイスの画面を置く。右側の画面は、未接続のデバイスでは `advertisement_view.py`、セッションを持つデバイスでは `device_view.py` である。`DeviceView` はデバイスごとに 1 つ作り、タブと入力内容を保持したまま切り替える。
 - `ui/cli/main.py`: 同じユースケースを呼び出す薄い CLI。Qt を必要とせず、実機スモークを実行できる。**未実装**（2026-12-08 時点）。
 - `__main__.py`: composition root。`container` を構築し、UI を起動するだけ。
 

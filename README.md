@@ -37,19 +37,22 @@ python -m ble_diag_console             # GUI 起動（実機に接続して使�
 
 ## 状態
 
-　着手順 (1)〜(5) を実装済みで、残りは (6) Briefcase パッケージングである（2026-12-26 時点）。
+　着手順 (1)〜(5) を実装済みで、残りは (6) Briefcase パッケージングである（2026-12-27 時点）。
 実装済みの範囲は、`domain/`（プロファイルモデル・値型・UUID 正規化・OTA 規則）、`adapters/`
 （YAML プロファイルリポジトリ・codec・`bleak_transport.py`・`presenters/`）、`application/`
 （devices・connection・diagnostics・settings・ota・security のユースケース）、`ui/gui/`、境界検査、CI である。
 
-　GUI は PySide6 + `qasync` による 1 ウィンドウ構成で、接続バーとタブ（Diagnostics / Settings /
-OTA）から成る。Diagnostics タブは read-only な characteristic をサービス横断でカード表示し、値を
-Notify でライブ更新する。グラフ表示は無く、数値表示のみである。Settings タブは characteristic
-ごとに値を書き込み、OTA タブはファイル選択・進捗表示・キャンセルを備える。
+　GUI は PySide6 + `qasync` による 1 ウィンドウ構成で、左にデバイス一覧、右に表示中のデバイスの
+画面を置く。デバイス一覧はスキャンで見つかったデバイスを並べ、未接続のデバイスを選ぶと
+アドバタイズの内容と RSSI の推移を表示する。接続したデバイスはそれぞれタブ（Diagnostics /
+Settings / OTA）を持ち、一覧で選び直しても入力内容を保持する。Diagnostics タブは read-only な
+characteristic をサービス横断でカード表示し、値を Notify でライブ更新する。グラフ表示は無く、
+数値表示のみである。Settings タブは characteristic ごとに値を書き込み、OTA タブはファイル選択・
+進捗表示・キャンセルを備える。
 
 　接続はデバイスごとのセッションで管理し、意図しない切断では自動で再接続する（最大 3 回）。
-複数台を同時に接続できる作りだが、今の GUI は 1 台ずつ表示する。この GUI は要求仕様より前に
-作ったもので、要求仕様とは差分がある。差分は [docs/action-item.md](docs/action-item.md) の
+複数台を同時に接続し、一覧で切り替えて表示できる。この GUI は要求仕様より前の部分を含み、
+要求仕様とは差分がある。差分は [docs/action-item.md](docs/action-item.md) の
 「要求仕様への追従」の順で埋める。
 
 　macOS では、暗号化必須の Write（Settings・OTA）が `ATT 0x0F Insufficient Encryption` で失敗する
