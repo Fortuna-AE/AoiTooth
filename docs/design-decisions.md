@@ -13,7 +13,7 @@
 | 要素 | 採用 |
 | --- | --- |
 | 言語 | Python 3.14 |
-| GUI | PySide6（Qt）+ `qasync` + `pyqtgraph` |
+| GUI | PySide6（Qt）+ `qasync`（グラフは `QPainter` で描く） |
 | BLE | `bleak` |
 | パッケージング | Briefcase（BeeWare）— .msi / .dmg 生成、署名・notarize を前提とした作り |
 
@@ -22,12 +22,13 @@
 - 配布先は開発者だがソフトウェア専門ではない（ハードウェア系）。対象環境は Windows と macOS（Linux は対象外）。
 - firmware 側に `bleak` ベースの OTA クライアント（`scripts/ble_ota.py`）が既に動いており、これを参照実装として流用できる。
 - 実行時性能はこの用途では問題にならない。Notify は 1〜5 秒周期・数バイト、OTA は BLE 律速。Python のオーバーヘッドは誤差。
-- 「重く感じる」のは作り方の誤り（asyncio と Qt のイベントループ衝突、ライブチャートに matplotlib、UI スレッドで BLE を回す）に由来する。`qasync` で単一ループに統合し、チャートは `pyqtgraph`、I/O は全て async タスクにする。
+- 「重く感じる」のは作り方の誤り（asyncio と Qt のイベントループ衝突、ライブチャートに matplotlib、UI スレッドで BLE を回す）に由来する。`qasync` で単一ループに統合し、I/O は全て async タスクにする。
 
 ### 却下した案
 
 - **Tauri（Rust + btleplug + Web UI）**: 配布物が小さく署名フローが内蔵で魅力的だが、動く `bleak` 資産を捨てて Rust + TypeScript の 2 言語を持ち込むコストがソロ開発には重い。`btleplug` はペアリング API を持たない。判断の分岐点は「BLE 層を Rust で書くことを許容できるか」であり、No を選択した。配布先が非開発者、または Win/Linux が mac と対等、という条件なら結論は逆になりうる。
 - **firmware リポジトリ内 `tools/`**: 契約同期は楽になるが、上記「位置づけ」の理由で不採用。
+- **`pyqtgraph`**（2026-12-28）: 当初はグラフの描画に使用する予定だった。ズームや目盛りを備えるが、`numpy` に依存し、配布物が大きくなる。要求のグラフは、1 秒 1 本の棒、しきい値の線、横スクロールの拡大表示だけであり、`QPainter` で描けば足りる。依存を増やさないことを優先し、採用しなかった。グラフに拡大縮小や複数系列の重ね描きが要るようになれば、結論は逆になりうる。
 - **PyInstaller 直書き**: 非ソフト系への配布で署名・notarize 周りの事故が起きやすい。Briefcase を採用。
 
 ## プロファイル駆動と契約同期
@@ -36,7 +37,9 @@
 - 同梱プロファイルは `src/ble_diag_console/resources/profiles/` にパッケージデータとして置き、`importlib.resources` で読む。.dmg / .msi にそのまま含まれる。
 - firmware 側は、この機械可読プロファイルを C 公開 API と並ぶ契約の一部として管理し、`vX.Y.Z` タグごとにリリース成果物へ添付する予定。ツールは対象 firmware 契約バージョンを明示してこのファイルを vendor する。
 - それができるまでの暫定として、`xiao-esp32c3.yml` は firmware の `docs/bsw/90-reference/ble-gatt-uuids.md` から手書きする。
-- 推移グラフに表示する項目は、プロファイルの characteristic に任意の `chart: true` を書いて示す（2026-12-27）。この印は Notify の初期状態にも用いる（`REQ-DIA-032`）。型が数値で Notify を持つ characteristic を自動でグラフにする案もあったが、その場合 `uptime` や `boot_count` も対象になり、要求の初期状態の表と合わない。firmware はこの欄を無視するため、firmware 契約は変わらない。
+- 推移グラフに表示する項目は、プロファイルの characteristic に任意の `chart` を書いて示す（2026-12-27）。この印は Notify の初期状態にも用いる（`REQ-DIA-032`）。型が数値で Notify を持つ characteristic を自動でグラフにする案もあったが、その場合 `uptime` や `boot_count` も対象になり、要求の初期状態の表と合わない。firmware はこの欄を無視するため、firmware 契約は変わらない。
+- グラフの縦軸の範囲としきい値の対応（temperature と temperature_threshold）、記録の CSV の列も、プロファイルに書く（2026-12-28）。試作はこれらをアプリに固定していたが、それでは別のプロファイルでグラフと記録を使用できない。そこで `chart` に `low` / `high` / `threshold` を書けるようにし、CSV の列にする項目に `record: true` を付ける。列名は `<name>_<unit>` で機械的に作るため、`REQ-REC-001` の `ota_state` 列は `ota_status_state` と `ota_status_bytes_written` に改めた。書き方は [docs/gatt-profile-format.md](gatt-profile-format.md) にある。
+- 自動記録のファイルは `~/Documents/ble-diag-console/` に `<デバイス名>_<開始時刻>_auto.csv` として作る（2026-12-28）。保存先をユーザーが選べるようにするかは未決である。
 
 ## 既知の制約
 
