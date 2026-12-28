@@ -60,4 +60,5 @@ pytest                                 # GUI テスト（tests/ui/、offscreen�
 | [docs/20-requirements/requirements.md](../20-requirements/requirements.md) | 要求仕様（振る舞い検証用の試作で決めた画面・機能・操作手順） |
 | [docs/20-requirements/formal/session.qnt](../20-requirements/formal/session.qnt) | 接続セッションの Quint モデル（検査方法は要求仕様の「形式検証」） |
 | [docs/30-design/gui-layout.drawio.svg](../30-design/gui-layout.drawio.svg) | 画面の配置図 |
+| [docs/60-release/release-notes.md](../60-release/release-notes.md) | 版ごとの変更（利用者向け） |
 | [docs/action-item.md](../action-item.md) | 次に行うことと未決事項 |

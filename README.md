@@ -90,4 +90,5 @@ python -m aoitooth
 | 文書 | 内容 |
 | --- | --- |
 | [docs/70-operation/user-guide.md](docs/70-operation/user-guide.md) | 画面ごとの使い方 |
+| [docs/60-release/release-notes.md](docs/60-release/release-notes.md) | 版ごとの変更 |
 | [docs/40-development/development.md](docs/40-development/development.md) | 開発環境、検査とテスト、実装の状態、設計文書の索引 |
