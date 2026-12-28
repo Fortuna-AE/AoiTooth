@@ -339,7 +339,8 @@ class _Row:
         if self.table.reduce_motion:
             self._marked = True
             self._style_value()
-            QTimer.singleShot(_MARK_MS, self._unmark)
+            # Tied to the label, so a row deleted meanwhile (a disconnect) never fires.
+            QTimer.singleShot(_MARK_MS, self.value, self._unmark)
         else:
             self._flash.stop()
             self._flash.start()
