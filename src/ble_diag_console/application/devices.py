@@ -16,9 +16,10 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 
 from ..domain.profile import Profile
-from ..domain.session import MAX_RETRY, Phase, SessionState
+from ..domain.session import MAX_RETRY, OtaPhase, Phase, SessionState
 from .ble_log import BleLog, Describe, LoggingTransport, hex_text
 from .connection import ConnectionSession
+from .notify_hub import NotifyHub
 from .ports import BleScannerPort, BleTransportPort, DiscoveredDevice
 from .recording import Recorder
 
@@ -76,6 +77,8 @@ class DeviceManager:
         self.log = log or BleLog()
         self._describe = describe
         self._states: dict[str, SessionState] = {}  # last state seen, for the log
+        self._hubs: dict[str, NotifyHub] = {}
+        self._adv_waiters: dict[str, asyncio.Event] = {}
         self._new_transport = transport_factory
         self._profile = profile
         self._listeners: list[DeviceListener] = []
@@ -108,6 +111,26 @@ class DeviceManager:
 
     def session(self, address: str) -> ConnectionSession | None:
         return self._sessions.get(address)
+
+    def transport(self, address: str) -> BleTransportPort:
+        """A handle on the device's link for one part of the app (the table, OTA):
+        its Notify subscriptions are shared with the others' (see NotifyHub)."""
+        hub = self._hubs.get(address)
+        if hub is None or address not in self._sessions:
+            raise LookupError(f"no session for {address}")
+        return hub.view()
+
+    async def wait_advertisement(self, address: str, timeout: float) -> bool:
+        """REQ-OTA-006: wait for the next advertisement of ``address``."""
+        event = self._adv_waiters.setdefault(address, asyncio.Event())
+        event.clear()
+        try:
+            await asyncio.wait_for(event.wait(), timeout)
+        except TimeoutError:
+            return False
+        finally:
+            self._adv_waiters.pop(address, None)
+        return True
 
     def rssi_history(self, address: str) -> tuple[int, ...]:
         """Recent RSSI samples of ``address``, oldest first."""
@@ -150,8 +173,10 @@ class DeviceManager:
         transport = LoggingTransport(
             self._new_transport(), self.log, address, self._profile, self._describe
         )
+        hub = NotifyHub(self.recorder.wrap(address, transport))
+        self._hubs[address] = hub
         session = self._new_session(
-            self.recorder.wrap(address, transport),
+            hub,
             self._profile,
             address,
             on_change=lambda state: self._notify(address, state),
@@ -161,6 +186,7 @@ class DeviceManager:
             await session.connect()
         except Exception:
             self._sessions.pop(address, None)
+            self._hubs.pop(address, None)
             raise
         return session
 
@@ -184,6 +210,9 @@ class DeviceManager:
         await self.recorder.shutdown()
 
     def _on_advertisement(self, device: DiscoveredDevice) -> None:
+        waiter = self._adv_waiters.get(device.address)
+        if waiter is not None:
+            waiter.set()
         if self._round is not None:
             self._round[device.address] = device
         index = next((i for i, d in enumerate(self._devices) if d.address == device.address), None)
@@ -201,6 +230,7 @@ class DeviceManager:
         if state.phase is Phase.IDLE and address in self._sessions:
             # A failed first connection or a disconnect ends the session.
             self._sessions.pop(address, None)
+            self._hubs.pop(address, None)
         self.recorder.on_state(address, state)
         self._log_state(address, self._states.get(address), state)
         if state.phase is Phase.IDLE:
@@ -215,6 +245,13 @@ class DeviceManager:
         was = before.phase if before else Phase.IDLE
         log, phase = self.log, state.phase
         secure = "確立" if state.secure else "未確立（読み取りのみ）"
+        if state.ota is OtaPhase.REBOOTING and (
+            before is None or before.ota is not OtaPhase.REBOOTING
+        ):
+            log.info("→ OTA が完了したため、デバイスが再起動します（切断）", address)
+            return
+        if before is not None and before.ota is OtaPhase.REBOOTING and phase is Phase.LOST:
+            return  # OtaFlow says why (REQ-OTA-008)
         if phase is Phase.CONNECTED and was is not Phase.CONNECTED:
             verb = "再接続しました" if was is Phase.RECONNECTING else "接続しました"
             log.info(f"→ {verb}（暗号化: {secure}）", address, ok=True)

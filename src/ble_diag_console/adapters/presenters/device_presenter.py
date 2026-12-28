@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 from ...application.devices import DEFAULT_SCAN_TIMEOUT, DeviceEntry, DeviceManager
 from ...application.ports import DiscoveredDevice
-from ...domain.session import MAX_RETRY, Phase, SessionState
+from ...domain.session import MAX_RETRY, OtaPhase, Phase, SessionState
 
 NOT_ADVERTISED = "—"
 # macOS hides MAC addresses; CoreBluetooth hands out a UUID per peripheral instead.
@@ -30,6 +30,7 @@ class DeviceViewModel:
     reconnecting: bool = False
     lost: bool = False  # auto-reconnect gave up (REQ-CON-021)
     read_only: bool = False  # connected without encryption (REQ-CON-011)
+    ota_active: bool = False  # transferring, or waiting for the reboot (REQ-OTA-010)
 
 
 def status_text(state: SessionState | None) -> str:
@@ -40,6 +41,8 @@ def status_text(state: SessionState | None) -> str:
             return "接続処理中"
         case Phase.CONNECTED:
             return "接続中"
+        case Phase.RECONNECTING if state.ota is OtaPhase.REBOOTING:
+            return "OTA 後の再起動を待機中"
         case Phase.RECONNECTING:
             return f"再接続中（{min(state.attempts + 1, MAX_RETRY)}/{MAX_RETRY}）"
         case Phase.LOST:
@@ -124,6 +127,7 @@ def describe(entry: DeviceEntry) -> DeviceViewModel:
         reconnecting=state is not None and state.phase is Phase.RECONNECTING,
         lost=state is not None and state.phase is Phase.LOST,
         read_only=state is not None and state.read_only,
+        ota_active=state is not None and state.ota_active,
     )
 
 

@@ -38,6 +38,7 @@ from .theme import Palette
 StatusCallback = Callable[[str], None]
 _Call = Callable[[CharacteristicPresenter], Awaitable[RowViewModel]]
 
+OTA_STATUS = "ota_status"
 _FLASH_MS = 900
 _MARK_MS = 1500
 
@@ -60,6 +61,7 @@ class _Row:
         self._writable = False
         self._bound = False
         self._choice_set = False
+        self._locked = False  # the ota_status Notify, while OTA runs
 
         # Column 1: what the characteristic is (REQ-DIA-011).
         self.head = QWidget()
@@ -364,14 +366,18 @@ class _Row:
 
         theme.style(self.value, make)
 
-    def set_state(self, *, bound: bool, writable: bool) -> None:
+    def set_state(self, *, bound: bool, writable: bool, ota_active: bool = False) -> None:
         self._bound, self._writable = bound, writable
+        self._locked = ota_active and self.key == OTA_STATUS  # REQ-DIA-036
         self._sync_enabled()
 
     def _sync_enabled(self) -> None:
         live = self._bound and not self._busy
         self.read_button.setEnabled(live)
-        self.notify_button.setEnabled(live)
+        self.notify_button.setEnabled(live and not self._locked)
+        self.notify_button.setToolTip(
+            "OTA の間は、進捗を受け取るため切り替えられません" if self._locked else ""
+        )
         can_write = live and self._writable  # REQ-WRT-002
         self.write_box.setEnabled(can_write)
 
@@ -384,6 +390,7 @@ class CharacteristicTable(QWidget):
         self._rows: dict[str, _Row] = {}
         self._layout_keys: list[list[str]] = []
         self._writable = False
+        self._ota_active = False
         self._on_status: StatusCallback | None = None
 
         self._grid_host = QWidget()
@@ -467,8 +474,8 @@ class CharacteristicTable(QWidget):
         self._scroll.hide()
         self._placeholder.show()
 
-    def set_writable(self, writable: bool) -> None:
-        self._writable = writable
+    def set_writable(self, writable: bool, *, ota_active: bool = False) -> None:
+        self._writable, self._ota_active = writable, ota_active
         self._sync()
 
     def _on_row(self, vm: RowViewModel) -> None:
@@ -479,7 +486,7 @@ class CharacteristicTable(QWidget):
     def _sync(self) -> None:
         bound = self.presenter is not None
         for row in self._rows.values():
-            row.set_state(bound=bound, writable=self._writable)
+            row.set_state(bound=bound, writable=self._writable, ota_active=self._ota_active)
 
     def _clear(self) -> None:
         while self._grid.count():

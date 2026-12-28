@@ -72,6 +72,9 @@ class _Row(QFrame):
         theme.style(self._meta, lambda p: f"color: {getattr(p, tone)};")
         self._security.setText(row.security)
         self._security.setVisible(bool(row.security))
+        # REQ-CON-024, REQ-OTA-010: no 「切断」 while OTA runs.
+        self._button.setEnabled(not row.ota_active)
+        self._button.setToolTip("OTA の間は切断できません" if row.ota_active else "")
         if row.lost:
             self._button.setText("閉じる")
         elif row.has_session:

@@ -158,6 +158,16 @@ class SessionState:
         )
         return self._end_ota()
 
+    def ota_aborted(self) -> SessionState:
+        """「Cancel」, or a Write the device refused, while the link stays up. OTA Abort
+        has been sent; the subscription goes back (REQ-DIA-034)."""
+        _require(
+            self.ota is OtaPhase.RUNNING and self.phase is Phase.CONNECTED,
+            "ota_aborted",
+            self,
+        )
+        return self._end_ota()
+
     def ota_reboot_starts(self) -> SessionState:
         """The device accepted the image (ota_status SUCCESS) and reboots."""
         _require(

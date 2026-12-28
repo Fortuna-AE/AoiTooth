@@ -4,13 +4,9 @@
 
 ## 要求仕様への追従
 
-　[docs/20-requirements/requirements.md](20-requirements/requirements.md) の「現行実装との差分」を、次の順で埋める。各項目を 1 ブランチ・1 区切りとする。セッション状態機械（`domain/session.py`、`application/connection.py`）は `v0.2.0` で、複数台対応（`application/devices.py`）は `v0.3.0` で、画面の骨組み（デバイス一覧と継続スキャン、デバイスごとのタブ）は `v0.4.0` で、Characteristic 表（Settings タブの統合、Notify の ON/OFF の記憶）は `v0.5.0` で、グラフと記録（推移グラフ、CSV、自動記録）は `v0.6.0` で、BLE ログと不具合報告（デバイスごとの BLE ログ、ステータスバーの「不具合報告…」、プロファイルに無い characteristic の WARN）は `v0.7.0` で実装済みである。不具合報告の「直近の OTA」には、再起動後の再接続と `firmware_version` の確認の工程がまだ無く、7 で加える。
+　[docs/20-requirements/requirements.md](20-requirements/requirements.md) の「現行実装との差分」は、着手順に沿って 1 項目 1 ブランチで埋めた。セッション状態機械（`domain/session.py`、`application/connection.py`）は `v0.2.0` で、複数台対応（`application/devices.py`）は `v0.3.0` で、画面の骨組み（デバイス一覧と継続スキャン、デバイスごとのタブ）は `v0.4.0` で、Characteristic 表（Settings タブの統合、Notify の ON/OFF の記憶）は `v0.5.0` で、グラフと記録（推移グラフ、CSV、自動記録）は `v0.6.0` で、BLE ログと不具合報告は `v0.7.0` で、OTA の続き（再起動後の再接続と firmware_version の確認、OTA 中の `ota_status` 購読の扱い）は `v0.8.0` で実装済みである。
 
-| 順 | 項目 | 対応する要求 | 主な作業 |
-| --- | --- | --- | --- |
-| 7 | OTA の続き | `REQ-OTA-006`〜`REQ-OTA-010`、`REQ-DIA-034`、`REQ-DIA-036` | 再起動後の自動再接続と firmware_version の確認、OTA 中の `ota_status` 購読の扱いを実装する。不具合報告の「直近の OTA」に、再接続と版の確認の工程を加える。 |
-
-　アドバタイズへの firmware 情報の掲載（`REQ-SCN-007`）は、Manufacturer data の形式が firmware 側と未合意のため、上記に含めず後回しにする。
+　残る差分は、アドバタイズへの firmware 情報の掲載（`REQ-SCN-007`）だけである。Manufacturer data の形式が firmware 側と未合意のため、後回しにする。
 
 ## 実機確認
 

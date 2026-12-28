@@ -23,8 +23,8 @@ from ..adapters.presenters.report_presenter import Environment, ReportPresenter
 from ..application.ble_log import BleLog, Level
 from ..application.characteristics import CharacteristicSession
 from ..application.devices import DeviceManager
-from ..application.ota import OtaRecord, OtaSession
-from ..application.ports import BleTransportPort, NotifyPreferencesPort
+from ..application.ota import OtaFlow, OtaRecord
+from ..application.ports import NotifyPreferencesPort
 from ..domain.errors import BleDiagError
 from ..domain.profile import Profile
 from .display_preferences import QSettingsLogLevel, QSettingsTimeAxis
@@ -108,7 +108,7 @@ class Container:
         """Build the Characteristic table presenter for the device at ``address``,
         which must have a session. A fresh presenter is expected per connection."""
         session = CharacteristicSession(
-            self._transport(address), self.profile, self.notify_preferences
+            self.devices.transport(address), self.profile, self.notify_preferences
         )
 
         def can_write() -> bool:  # REQ-WRT-002
@@ -124,23 +124,34 @@ class Container:
         )
 
     def new_ota_presenter(self, address: str) -> OtaPresenter:
-        """Build an OTA presenter for ``address``. One instance is good for one upload
-        attempt — call again to retry."""
-        log = self.devices.log
+        """Build the OTA presenter for ``address``, which must have a session. One per
+        session: it keeps the last OTA's outcome across the reboot (REQ-OTA-005)."""
+        devices, profile, log = self.devices, self.profile, self.devices.log
+        session = devices.session(address)
+        if session is None:
+            raise LookupError(f"no session for {address}")
 
         def remember(record: OtaRecord) -> None:
             self._last_ota[address] = record
 
-        ota_session = OtaSession(
-            self._transport(address),
-            self.profile,
+        flow = OtaFlow(
+            session,
+            devices.transport(address),
+            profile,
+            wait_advertisement=lambda timeout: devices.wait_advertisement(address, timeout),
             log=lambda level, text: log.add(Level(level), text, address),
             on_record=remember,
         )
-        return OtaPresenter(ota_session)
+        version = profile.characteristic("firmware_version")
 
-    def _transport(self, address: str) -> BleTransportPort:
-        session = self.devices.session(address)
-        if session is None:
-            raise LookupError(f"no session for {address}")
-        return session.transport
+        def current_version() -> str | None:  # REQ-OTA-003: as last read
+            recording = devices.recorder.recording(address)
+            raw = recording.latest.get(version.uuid) if recording else None
+            if raw is None:
+                return None
+            try:
+                return str(version.value.decode(raw))
+            except BleDiagError:
+                return None
+
+        return OtaPresenter(flow, current_version=current_version)

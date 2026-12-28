@@ -220,7 +220,10 @@ class DeviceView(QWidget):
         """Follow the session: banner, and rebinding around a reconnect."""
         self._row = row
         self._show_banner(row)
-        self.table.set_writable(row.connected and not row.read_only)  # REQ-WRT-002
+        writable = row.connected and not row.read_only  # REQ-WRT-002
+        self.table.set_writable(writable, ota_active=row.ota_active)  # REQ-DIA-036
+        self.ota_view.set_state(writable=writable, ota_active=row.ota_active)
+        self._close_button.setEnabled(not row.ota_active)
         if row.reconnecting and self._bound:
             # The old link and its Notify subscriptions are gone; the last
             # values stay on screen (REQ-CON-022).
@@ -234,20 +237,19 @@ class DeviceView(QWidget):
         self._bound = True
         characteristics, ota = self._presenters
         await self.table.bind(characteristics())
-        await self.ota_view.bind(ota())
+        if not self.ota_view.bound:  # one per session, kept across reconnects
+            await self.ota_view.bind(ota())
 
     async def detach(self) -> None:
         if not self._bound:
             return
         self._bound = False
-        await self.table.detach()
-        await self.ota_view.unbind()
+        await self.table.detach()  # OTA keeps its tab through the reboot (REQ-OTA-006)
 
     async def unbind(self) -> None:
-        if not self._bound:
-            return
-        self._bound = False
-        await self.table.unbind()
+        if self._bound:
+            self._bound = False
+            await self.table.unbind()
         await self.ota_view.unbind()
 
     def _show_banner(self, row: DeviceViewModel) -> None:
