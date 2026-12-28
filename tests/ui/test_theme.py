@@ -6,7 +6,7 @@ replacing ``theme.current`` and calling what a scheme change calls.
 
 import pytest
 
-from ble_diag_console.ui.gui import theme
+from aoitooth.ui.gui import theme
 
 pytestmark = pytest.mark.gui
 

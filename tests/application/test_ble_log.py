@@ -7,16 +7,16 @@ from functools import partial
 
 import pytest
 
-from ble_diag_console.application.ble_log import COMMON, BleLog, Level, LoggingTransport
-from ble_diag_console.application.connection import ConnectionSession
-from ble_diag_console.application.devices import DeviceManager
-from ble_diag_console.application.ports import (
+from aoitooth.application.ble_log import COMMON, BleLog, Level, LoggingTransport
+from aoitooth.application.connection import ConnectionSession
+from aoitooth.application.devices import DeviceManager
+from aoitooth.application.ports import (
     DiscoveredCharacteristic,
     DiscoveredDevice,
     DiscoveredService,
 )
-from ble_diag_console.domain.errors import AttError
-from ble_diag_console.infrastructure.resources import bundled_profile_repository
+from aoitooth.domain.errors import AttError
+from aoitooth.infrastructure.resources import bundled_profile_repository
 
 T0 = datetime(2026, 12, 28, 9, 0, 0)
 EXTRA = "e1a3c0d2-5b7f-4c11-9e2a-3f6d8b0c4a17"
@@ -340,7 +340,7 @@ def test_link_loss_reconnects_and_giving_up_is_an_error(profile):
 
 
 def test_the_ota_reboot_is_not_logged_as_a_link_loss(profile):
-    from ble_diag_console.domain.session import SessionState
+    from aoitooth.domain.session import SessionState
 
     m = setup_manager(profile)
     connected = SessionState().user_connect().connect_done(secure=True)

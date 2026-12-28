@@ -1,6 +1,6 @@
 # GATT プロファイルの形式
 
-　`ble-diag-console` はデバイス固有の知識を YAML の GATT プロファイル 1 ファイルに閉じ込める。パーサと検証は `src/ble_diag_console/adapters/yaml_profile_repository.py` のみが担う。
+　AoiTooth はデバイス固有の知識を YAML の GATT プロファイル 1 ファイルに閉じ込める。パーサと検証は `src/aoitooth/adapters/yaml_profile_repository.py` のみが担う。
 
 ## トップレベル
 

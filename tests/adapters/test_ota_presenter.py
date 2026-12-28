@@ -5,11 +5,11 @@ import asyncio
 
 import pytest
 
-from ble_diag_console.adapters.presenters.ota_presenter import OtaPresenter
-from ble_diag_console.application.connection import ConnectionSession
-from ble_diag_console.application.notify_hub import NotifyHub
-from ble_diag_console.application.ota import FlowState, OtaFlow
-from ble_diag_console.infrastructure.resources import bundled_profile_repository
+from aoitooth.adapters.presenters.ota_presenter import OtaPresenter
+from aoitooth.application.connection import ConnectionSession
+from aoitooth.application.notify_hub import NotifyHub
+from aoitooth.application.ota import FlowState, OtaFlow
+from aoitooth.infrastructure.resources import bundled_profile_repository
 from tests.application.test_ota_flow import Device, esp_image
 
 
@@ -71,8 +71,8 @@ def test_a_run_reports_progress_and_every_step(profile):
 
 
 def test_remaining_time_is_estimated_from_the_share_sent():
-    from ble_diag_console.adapters.presenters.ota_presenter import OtaProgressViewModel
-    from ble_diag_console.domain.ota import OtaState
+    from aoitooth.adapters.presenters.ota_presenter import OtaProgressViewModel
+    from aoitooth.domain.ota import OtaState
 
     vm = OtaProgressViewModel(OtaState.IN_PROGRESS, 50, 100, 50, 30.0, 30.0)
     assert vm.time_text == "経過 0:30、残り 約 0:30"

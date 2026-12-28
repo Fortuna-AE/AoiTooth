@@ -7,22 +7,22 @@ from datetime import datetime
 
 import pytest
 
-from ble_diag_console.adapters.presenters.log_presenter import LogPresenter
-from ble_diag_console.adapters.presenters.report_presenter import (
+from aoitooth.adapters.presenters.log_presenter import LogPresenter
+from aoitooth.adapters.presenters.report_presenter import (
     Environment,
     ReportPresenter,
 )
-from ble_diag_console.application.ble_log import BleLog
-from ble_diag_console.application.devices import DeviceEntry
-from ble_diag_console.application.ota import FlowState, OtaRecord
-from ble_diag_console.application.ports import (
+from aoitooth.application.ble_log import BleLog
+from aoitooth.application.devices import DeviceEntry
+from aoitooth.application.ota import FlowState, OtaRecord
+from aoitooth.application.ports import (
     DiscoveredCharacteristic,
     DiscoveredDevice,
     DiscoveredService,
 )
-from ble_diag_console.application.recording import Recorder
-from ble_diag_console.domain.session import Phase, SessionState
-from ble_diag_console.infrastructure.resources import bundled_profile_repository
+from aoitooth.application.recording import Recorder
+from aoitooth.domain.session import Phase, SessionState
+from aoitooth.infrastructure.resources import bundled_profile_repository
 
 T0 = datetime(2026, 12, 28, 9, 0, 0)
 EXTRA = "e1a3c0d2-5b7f-4c11-9e2a-3f6d8b0c4a17"
@@ -72,7 +72,7 @@ def setup(profile, sessions, ota=None):
         manager,
         profile,
         LogPresenter(manager.log, manager),
-        environment=Environment(app="ble-diag-console 0.7.0", os="macOS-27"),
+        environment=Environment(app="AoiTooth 0.7.0", os="macOS-27"),
         last_ota=lambda a: ota if a == "AA" else None,
         now=lambda: T0,
     )
@@ -104,7 +104,7 @@ def test_report_md_holds_the_device_and_every_characteristic(profile):
     md = presenter.report_md("AA", "")
 
     assert "（未記入）" in md
-    assert "- アプリ: ble-diag-console 0.7.0" in md
+    assert "- アプリ: AoiTooth 0.7.0" in md
     assert "- プロファイル: xiao-esp32c3" in md
     assert "## デバイス（表示中、接続中）" in md
     assert "- ほかに接続中のデバイス: XIAO B（再接続中（1/3））" in md

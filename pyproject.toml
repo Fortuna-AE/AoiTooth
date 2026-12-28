@@ -3,8 +3,8 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "ble-diag-console"
-version = "0.9.1"
+name = "aoitooth"
+version = "0.10.0"
 description = "Profile-driven BLE diagnostics and OTA console"
 readme = "README.md"
 requires-python = ">=3.14"
@@ -22,10 +22,10 @@ dev = [
 ]
 
 [project.scripts]
-ble-diag-console = "ble_diag_console.__main__:main"
+aoitooth = "aoitooth.__main__:main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/ble_diag_console"]
+packages = ["src/aoitooth"]
 
 [tool.ruff]
 line-length = 100

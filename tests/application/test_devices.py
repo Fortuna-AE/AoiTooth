@@ -2,10 +2,10 @@ import asyncio
 
 import pytest
 
-from ble_diag_console.application.devices import RSSI_HISTORY, DeviceManager, merge_scan
-from ble_diag_console.application.ports import DiscoveredDevice
-from ble_diag_console.domain.session import Phase
-from ble_diag_console.infrastructure.resources import bundled_profile_repository
+from aoitooth.application.devices import RSSI_HISTORY, DeviceManager, merge_scan
+from aoitooth.application.ports import DiscoveredDevice
+from aoitooth.domain.session import Phase
+from aoitooth.infrastructure.resources import bundled_profile_repository
 
 
 @pytest.fixture

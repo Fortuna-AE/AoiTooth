@@ -1,10 +1,10 @@
 import pytest
 
-from ble_diag_console.adapters.yaml_profile_repository import YamlProfileRepository
-from ble_diag_console.domain.errors import ProfileValidationError
-from ble_diag_console.domain.profile import AccessRequirement, Chart, Property
-from ble_diag_console.domain.value_types import INT16, UINT16, StructType, Utf8Type
-from ble_diag_console.infrastructure.resources import bundled_profile_repository
+from aoitooth.adapters.yaml_profile_repository import YamlProfileRepository
+from aoitooth.domain.errors import ProfileValidationError
+from aoitooth.domain.profile import AccessRequirement, Chart, Property
+from aoitooth.domain.value_types import INT16, UINT16, StructType, Utf8Type
+from aoitooth.infrastructure.resources import bundled_profile_repository
 
 
 @pytest.fixture
@@ -160,7 +160,7 @@ class TestChart:
             )
 
     def test_bundled_profile_charts_and_records(self):
-        from ble_diag_console.infrastructure.resources import bundled_profile_repository
+        from aoitooth.infrastructure.resources import bundled_profile_repository
 
         profile = bundled_profile_repository().get("xiao-esp32c3")
         charted = {c.name: c.chart for c in profile.characteristics() if c.chart}

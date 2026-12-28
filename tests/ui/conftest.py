@@ -23,21 +23,21 @@ pytest.importorskip("qasync")
 import qasync  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from ble_diag_console.adapters.codec import Codec  # noqa: E402
-from ble_diag_console.adapters.presenters.recording_presenter import (  # noqa: E402
+from aoitooth.adapters.codec import Codec  # noqa: E402
+from aoitooth.adapters.presenters.recording_presenter import (  # noqa: E402
     RecordingPresenter,
 )
-from ble_diag_console.application.ble_log import BleLog  # noqa: E402
-from ble_diag_console.application.connection import ConnectionSession  # noqa: E402
-from ble_diag_console.application.devices import DeviceManager  # noqa: E402
-from ble_diag_console.application.ports import DiscoveredDevice  # noqa: E402
-from ble_diag_console.application.recording import Recorder  # noqa: E402
-from ble_diag_console.infrastructure.container import Container  # noqa: E402
-from ble_diag_console.infrastructure.display_preferences import (  # noqa: E402
+from aoitooth.application.ble_log import BleLog  # noqa: E402
+from aoitooth.application.connection import ConnectionSession  # noqa: E402
+from aoitooth.application.devices import DeviceManager  # noqa: E402
+from aoitooth.application.ports import DiscoveredDevice  # noqa: E402
+from aoitooth.application.recording import Recorder  # noqa: E402
+from aoitooth.infrastructure.container import Container  # noqa: E402
+from aoitooth.infrastructure.display_preferences import (  # noqa: E402
     QSettingsLogLevel,
     QSettingsTimeAxis,
 )
-from ble_diag_console.ui.gui.main_window import MainWindow  # noqa: E402
+from aoitooth.ui.gui.main_window import MainWindow  # noqa: E402
 from tests.adapters.test_characteristic_presenter import (  # noqa: E402
     FakeDevice,
     MemoryPreferences,

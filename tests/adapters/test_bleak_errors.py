@@ -6,8 +6,8 @@ import asyncio
 import pytest
 from bleak.exc import BleakGATTProtocolError
 
-from ble_diag_console.adapters.bleak_transport import BleakTransport
-from ble_diag_console.domain.errors import AttError
+from aoitooth.adapters.bleak_transport import BleakTransport
+from aoitooth.domain.errors import AttError
 
 
 class RejectingClient:

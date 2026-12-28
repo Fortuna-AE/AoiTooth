@@ -1,7 +1,7 @@
 import pytest
 
-from ble_diag_console.domain.errors import EncodingError, ValueLengthError, ValueRangeError
-from ble_diag_console.domain.value_types import (
+from aoitooth.domain.errors import EncodingError, ValueLengthError, ValueRangeError
+from aoitooth.domain.value_types import (
     INT16,
     UINT8,
     UINT32,

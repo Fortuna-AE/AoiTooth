@@ -6,17 +6,17 @@ from datetime import datetime
 
 import pytest
 
-from ble_diag_console.adapters.presenters.recording_presenter import (
+from aoitooth.adapters.presenters.recording_presenter import (
     RecordingPresenter,
     TimeAxis,
     axis_label,
     stats_text,
 )
-from ble_diag_console.adapters.recording_csv import columns, csv_text
-from ble_diag_console.application.ble_log import BleLog
-from ble_diag_console.application.recording import Recorder
-from ble_diag_console.domain.session import Phase, SessionState
-from ble_diag_console.infrastructure.resources import bundled_profile_repository
+from aoitooth.adapters.recording_csv import columns, csv_text
+from aoitooth.application.ble_log import BleLog
+from aoitooth.application.recording import Recorder
+from aoitooth.domain.session import Phase, SessionState
+from aoitooth.infrastructure.resources import bundled_profile_repository
 
 T0 = datetime(2026, 12, 28, 9, 0, 0)
 

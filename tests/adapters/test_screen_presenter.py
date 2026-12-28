@@ -1,4 +1,4 @@
-from ble_diag_console.adapters.presenters.screen_presenter import (
+from aoitooth.adapters.presenters.screen_presenter import (
     Page,
     RightPane,
     ScreenPresenter,

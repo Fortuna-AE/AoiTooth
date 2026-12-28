@@ -5,7 +5,9 @@
 ## 位置づけ
 
 - firmware のリポジトリとは**別リポジトリ**とする。別ビルド系・別 CI・別リリース周期であり、同一リポジトリに置くと firmware リポジトリの identity を濁す。共有コードが無ければ別リポジトリ、という firmware 側の方針とも整合する。
-- リポジトリ名は `ble-diag-console`。`xiao-` などの機器プレフィックスは付けない。本体はデバイス非依存のプロファイル駆動クライアントであり、機器ファミリを名前に含めると誤解を招く。
+- アプリ名は AoiTooth とする（2026-12-28）。「Bluetooth」を「青い歯」と訳した洒落である。当初の名前 `ble-diag-console` は機能をそのまま表していたが、配布物とデスクトップのアイコンを用意するにあたり、覚えやすい名前に改めた。この名前は日本語を読まない人には意味が伝わりにくく、歯科の連想も残る。それでも、使用する人が主に日本語の分かる開発者であるため、覚えやすさを優先した。候補には ToothBench（Bluetooth を作業台で診る道具）と AoiBench もあった。公開して不特定の人に配る場合は、何をする道具かが伝わる ToothBench のほうが適する。
+- 表記は、表示名・配布物・設定の保存先が `AoiTooth`、Python パッケージ・配布名・コマンドが `aoitooth` である。`xiao-` などの機器プレフィックスは付けない。本体はデバイス非依存のプロファイル駆動クライアントであり、機器ファミリを名前に含めると誤解を招く。
+- 改名前の設定（保存先 `ble-diag-console`）は、新しい保存先が空のときに限り、起動時に新しい保存先へ写す。古い設定は消さない。改名前の自動記録は `~/Documents/ble-diag-console/` に残り、移さない。
 - スコープ: スキャン / 接続 → ペアリング → 診断ダッシュボード → 書き込み → BLE-OTA。画面・機能の範囲と操作手順の詳細は [docs/20-requirements/requirements.md](20-requirements/requirements.md) に定める。
 
 ## スタック
@@ -34,12 +36,12 @@
 ## プロファイル駆動と契約同期
 
 - ツールの特化要素は機械可読な GATT プロファイル（UUID + 値エンコード + アクセス要件）ただ 1 つ。characteristic の宣言はコードではなくデータとして持つ。
-- 同梱プロファイルは `src/ble_diag_console/resources/profiles/` にパッケージデータとして置き、`importlib.resources` で読む。.dmg / .msi にそのまま含まれる。
+- 同梱プロファイルは `src/aoitooth/resources/profiles/` にパッケージデータとして置き、`importlib.resources` で読む。.dmg / .msi にそのまま含まれる。
 - firmware 側は、この機械可読プロファイルを C 公開 API と並ぶ契約の一部として管理し、`vX.Y.Z` タグごとにリリース成果物へ添付する予定。ツールは対象 firmware 契約バージョンを明示してこのファイルを vendor する。
 - それができるまでの暫定として、`xiao-esp32c3.yml` は firmware の `docs/bsw/90-reference/ble-gatt-uuids.md` から手書きする。
 - 推移グラフに表示する項目は、プロファイルの characteristic に任意の `chart` を書いて示す（2026-12-27）。この印は Notify の初期状態にも用いる（`REQ-DIA-032`）。型が数値で Notify を持つ characteristic を自動でグラフにする案もあったが、その場合 `uptime` や `boot_count` も対象になり、要求の初期状態の表と合わない。firmware はこの欄を無視するため、firmware 契約は変わらない。
 - グラフの縦軸の範囲としきい値の対応（temperature と temperature_threshold）、記録の CSV の列も、プロファイルに書く（2026-12-28）。試作はこれらをアプリに固定していたが、それでは別のプロファイルでグラフと記録を使用できない。そこで `chart` に `low` / `high` / `threshold` を書けるようにし、CSV の列にする項目に `record: true` を付ける。列名は `<name>_<unit>` で機械的に作るため、`REQ-REC-001` の `ota_state` 列は `ota_status_state` と `ota_status_bytes_written` に改めた。書き方は [docs/gatt-profile-format.md](gatt-profile-format.md) にある。
-- 自動記録のファイルは `~/Documents/ble-diag-console/` に `<デバイス名>_<開始時刻>_auto.csv` として作る（2026-12-28）。保存先をユーザーが選べるようにするかは未決である。
+- 自動記録のファイルは `~/Documents/AoiTooth/` に `<デバイス名>_<開始時刻>_auto.csv` として作る（2026-12-28）。保存先をユーザーが選べるようにするかは未決である。
 
 ## BLE ログと不具合報告
 
@@ -88,7 +90,7 @@
 ## バージョニング
 
 - アプリのバージョンは SemVer（`MAJOR.MINOR.PATCH`）とする。1.0.0 までは 0.x とし、互換性を保証しない。
-- バージョンは `pyproject.toml` の `version` だけに書く。`ble_diag_console.__version__` はインストール済みのメタデータから読み、二重に管理しない。Briefcase も同じ値を使用する。
+- バージョンは `pyproject.toml` の `version` だけに書く。`aoitooth.__version__` はインストール済みのメタデータから読み、二重に管理しない。Briefcase も同じ値を使用する。
 - ブランチは [.claude/skills/git-workflow/SKILL.md](../.claude/skills/git-workflow/SKILL.md) の規約に従って運用する。開発の変更は作業ブランチから `develop` に統合し、`main` にはリリースだけを統合する。
 - リリースの単位は、[docs/action-item.md](action-item.md) の「要求仕様への追従」の項目 1 つとする。項目を `develop` に統合したら MINOR を上げてリリースし、不具合修正だけのリリースでは PATCH を上げる。
 - リリースでは、`pyproject.toml` のバージョンを上げる変更を作業ブランチから `develop` に統合し、その `develop` を `main` に統合する。統合したコミットに `vX.Y.Z` の annotated tag を付ける。タグの形式は firmware 側に合わせた。

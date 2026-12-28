@@ -5,10 +5,10 @@ import zipfile
 import pytest
 from PySide6.QtGui import QGuiApplication
 
-from ble_diag_console.adapters.presenters.recording_presenter import TimeAxis
-from ble_diag_console.application.ble_log import Level
-from ble_diag_console.infrastructure.display_preferences import QSettingsLogLevel
-from ble_diag_console.ui.gui import theme
+from aoitooth.adapters.presenters.recording_presenter import TimeAxis
+from aoitooth.application.ble_log import Level
+from aoitooth.infrastructure.display_preferences import QSettingsLogLevel
+from aoitooth.ui.gui import theme
 
 pytestmark = pytest.mark.gui
 
