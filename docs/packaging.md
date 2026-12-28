@@ -55,4 +55,6 @@ briefcase package macOS app --adhoc-sign --no-input
 
 　タグの版が `pyproject.toml` の版と一致しないとき、又はリリースノートにその版の節が無いときは、`scripts/release_notes.py` が失敗し、配布物を作らずに止まる。公開の前にビルドだけを試すときは、GitHub の Actions の画面から Release のワークフローを手動で実行する。配布物はワークフローの成果物として残り、Release は作られない。
 
-　GitHub Actions でのビルドと公開は、まだ一度も実行していない（2026-12-28 時点）。手元の macOS では、`.dmg` を作り、`.app` が起動することまで確認した。Windows の `.msi` は未確認である。
+　GitHub Actions では、手動の実行で macOS と Windows のビルドが通った（2026-12-28）。`v0.10.0` のタグの push では、Windows の `scripts/release_notes.py` が失敗した。Windows の Python は標準出力の文字コードが cp1252 であり、日本語のリリースノートを書き出せなかったためである。手動の実行ではタグが無いためこの確認を飛ばしており、失敗に気づかなかった。そこで、スクリプトが UTF-8 で書き出すようにした。公開は `v0.10.1` で行う。Windows の `.msi` を実際にインストールできるかは未確認である。
+
+　手動の実行でもタグの確認を試すには、手元で `PYTHONIOENCODING=cp1252 python scripts/release_notes.py vX.Y.Z` を実行する。この条件は `tests/test_release_notes.py` でも検査する。
