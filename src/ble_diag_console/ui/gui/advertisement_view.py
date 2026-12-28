@@ -1,4 +1,4 @@
-"""Advertisement detail (right side, before connecting): REQ-SCN-005, REQ-SCN-006.
+"""Advertisement detail (the device page, before connecting): REQ-SCN-005, REQ-SCN-006.
 
 Binds to :class:`~ble_diag_console.adapters.presenters.device_presenter.AdvertisementViewModel`
 only.
@@ -51,7 +51,7 @@ class RssiTrend(QWidget):
 class AdvertisementView(QWidget):
     save_previous_requested = Signal()
 
-    def __init__(self) -> None:
+    def __init__(self, *, show_title: bool = True) -> None:
         super().__init__()
         # REQ-REC-003: the last connection's recording, until the next connect.
         self.previous_info = QLabel()
@@ -74,6 +74,7 @@ class AdvertisementView(QWidget):
         self.previous.hide()
         self._title = QLabel()
         self._title.setStyleSheet("font-size: 16px; font-weight: bold;")
+        self._title.setVisible(show_title)  # the device page names it in its heading
         self._note = QLabel("接続せずに得られる情報（アドバタイズ）")
         theme.style(self._note, lambda p: f"color: {p.mute};")
         self._rssi = QLabel()

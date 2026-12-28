@@ -49,6 +49,17 @@ def _banner_style(p: Palette, error: bool) -> str:
     )
 
 
+def _tabs_style(p: Palette) -> str:
+    """Flat tabs: the current one underlined, as in a documentation page."""
+    return (
+        f"QTabWidget::pane {{ border: none; border-top: 1px solid {p.line}; }}"
+        " QTabBar::tab { background: transparent; border: none;"
+        f" border-bottom: 2px solid transparent; padding: 7px 14px; color: {p.mute}; }}"
+        f" QTabBar::tab:selected {{ color: {p.ink}; border-bottom: 2px solid {p.blue};"
+        " font-weight: 600; }"
+    )
+
+
 class DeviceView(QWidget):
     reconnect_requested = Signal(str)
     close_requested = Signal(str)
@@ -125,6 +136,8 @@ class DeviceView(QWidget):
         self.tabs = QTabWidget()
         self.tabs.addTab(diagnostics, "Diagnostics")
         self.tabs.addTab(self.ota_view, "OTA")
+        self.tabs.setDocumentMode(True)
+        theme.style(self.tabs, _tabs_style)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -211,6 +224,12 @@ class DeviceView(QWidget):
         if message:
             self._status(message)
         self.refresh_recording()
+
+    def tab_name(self) -> str:
+        return self.tabs.tabText(self.tabs.currentIndex())
+
+    def set_filter(self, query: str) -> None:
+        self.table.set_filter(query)
 
     def open_tab(self, tab: Tab) -> None:
         index = {Tab.DIAGNOSTICS: 0, Tab.OTA: 1}[tab]

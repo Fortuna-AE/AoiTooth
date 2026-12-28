@@ -1,5 +1,6 @@
-"""Main window: device list on the left, the viewed device on the right, the BLE
-log below them and the status bar at the bottom (REQ-UI-001).
+"""Main window: the icon rail on the left; on the right, the breadcrumb bar, the page
+(the device index, or one device's page) and the BLE log under it; the status badge
+floats above the log (REQ-UI-001).
 
 Binds to presenters only — never touches a use case or port directly. Requirement IDs
 refer to ``docs/20-requirements/requirements.md``.
@@ -8,15 +9,13 @@ refer to ``docs/20-requirements/requirements.md``.
 import asyncio
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QObject, Qt
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QCloseEvent, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QFileDialog,
-    QFrame,
     QHBoxLayout,
     QLabel,
     QMainWindow,
-    QPushButton,
     QSplitter,
     QStackedWidget,
     QVBoxLayout,
@@ -25,18 +24,20 @@ from PySide6.QtWidgets import (
 
 from ...adapters.presenters.device_presenter import DeviceViewModel
 from ...adapters.presenters.recording_presenter import TimeAxis
-from ...adapters.presenters.screen_presenter import RightPane, ScreenPresenter
+from ...adapters.presenters.screen_presenter import Page, RightPane, ScreenPresenter
+from ...application.ble_log import Level, LogEntry
 from ...domain.errors import InvalidTransitionError
 from ...infrastructure.container import Container
 from . import theme
 from .advertisement_view import AdvertisementView
-from .device_list import DeviceListPanel
+from .device_list import DeviceIndex
 from .device_view import DeviceView
 from .log_pane import LogPane
 from .report_dialog import ReportDialog
+from .shell import Badge, NavRail, PageHeader, TopBar
 
 # REQ-UI-002; Qt maps Ctrl to ⌘ on macOS.
-LIST_TOGGLE_KEY = QKeySequence("Ctrl+\\")
+PAGE_TOGGLE_KEY = QKeySequence("Ctrl+\\")
 
 
 class MainWindow(QMainWindow):
@@ -47,11 +48,13 @@ class MainWindow(QMainWindow):
         self._recording = container.recording_presenter
         self._screen = ScreenPresenter()
         self._views: dict[str, DeviceView] = {}
+        self._message = ""
 
         self.setWindowTitle("ble-diag-console")
-        self.resize(1100, 700)
+        self.resize(1100, 760)
 
-        self.list_panel = DeviceListPanel()
+        # The device index page.
+        self.list_panel = DeviceIndex()
         self.list_panel.scan_requested.connect(lambda: asyncio.ensure_future(self.scan()))
         self.list_panel.selected.connect(self.select)
         self.list_panel.connect_requested.connect(
@@ -63,52 +66,34 @@ class MainWindow(QMainWindow):
         self.list_panel.close_requested.connect(
             lambda a: asyncio.ensure_future(self.disconnect_device(a))
         )
-        self.list_panel.installEventFilter(self)
 
-        # Top row of the right side: list toggle, and the viewed device while the list
-        # is hidden (REQ-UI-003).
-        self.toggle_button = QPushButton("☰")
-        self.toggle_button.setToolTip(
-            "デバイス一覧の表示・非表示（"
-            + LIST_TOGGLE_KEY.toString(QKeySequence.SequenceFormat.NativeText)
-            + "）"
-        )
-        self.toggle_button.clicked.connect(self.toggle_list)
-        self.toggle_button.installEventFilter(self)
-        self.viewed_label = QLabel()
-        self.viewed_button = QPushButton("切断")
-        self.viewed_button.clicked.connect(self._viewed_button_clicked)
-        top = QHBoxLayout()
-        top.addWidget(self.toggle_button)
-        top.addWidget(self.viewed_label, 1)
-        top.addWidget(self.viewed_button)
-
+        # The device page: its heading, then the advertisement or the device's tabs.
+        self.device_header = PageHeader()
+        self.device_header.button.clicked.connect(self._device_button_clicked)
         self._placeholder = QLabel("スキャンして、デバイスを選んでください")
         self._placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
         theme.style(self._placeholder, lambda p: f"color: {p.mute};")
-        self.advertisement_view = AdvertisementView()
+        self.advertisement_view = AdvertisementView(show_title=False)
         self.advertisement_view.save_previous_requested.connect(self._save_previous)
         self.stack = QStackedWidget()
         self.stack.addWidget(self._placeholder)
         self.stack.addWidget(self.advertisement_view)
+        self.device_page = QWidget()
+        device_layout = QVBoxLayout(self.device_page)
+        device_layout.setContentsMargins(40, 20, 40, 8)
+        device_layout.addWidget(self.device_header)
+        device_layout.addWidget(self.stack, 1)
 
-        right = QWidget()
-        right_layout = QVBoxLayout(right)
-        right_layout.setContentsMargins(6, 6, 6, 6)
-        right_layout.addLayout(top)
-        right_layout.addWidget(self.stack, 1)
+        self.pages = QStackedWidget()
+        self.pages.addWidget(self.list_panel)
+        self.pages.addWidget(self.device_page)
+        page_host = QWidget()
+        host_layout = QVBoxLayout(page_host)
+        host_layout.setContentsMargins(0, 0, 0, 0)
+        host_layout.addWidget(self.pages)
+        self.badge = Badge(page_host)  # REQ-UI-005: floats above the BLE log
 
-        self._central = QWidget()
-        self._body = QHBoxLayout(self._central)
-        self._body.setContentsMargins(0, 0, 0, 0)
-        self._body.setSpacing(0)
-        self._divider = QFrame()
-        self._divider.setFrameShape(QFrame.Shape.VLine)
-        self._body.addWidget(self.list_panel)
-        self._body.addWidget(self._divider)
-        self._body.addWidget(right, 1)
-
-        # REQ-UI-001: the BLE log spans the width, under the list and the device.
+        # REQ-UI-001: the BLE log spans the width under the page.
         self.log_pane = LogPane(
             container.log_presenter,
             level=container.log_level,
@@ -117,37 +102,54 @@ class MainWindow(QMainWindow):
         )
         self.log_pane.axis_changed.connect(container.time_axis.set)
         container.time_axis.subscribe(self._on_axis)
+        container.log_presenter.subscribe(self._on_log_entry)
         self.splitter = QSplitter(Qt.Orientation.Vertical)
-        self.splitter.addWidget(self._central)
+        self.splitter.addWidget(page_host)
         self.splitter.addWidget(self.log_pane)
         self.splitter.setStretchFactor(0, 1)
         self.splitter.setChildrenCollapsible(False)
-        self.splitter.setSizes([520, 180])
-        self.setCentralWidget(self.splitter)
+        self.splitter.setSizes([560, 180])
 
-        # REQ-UI-005: the buttons at the right end of the status bar.
-        self.report_button = QPushButton("不具合報告…")
-        self.report_button.clicked.connect(lambda: self.open_report())
-        self.log_button = QPushButton("ログ")
-        self.log_button.setCheckable(True)
+        self.top = TopBar()
+        self.top.home_requested.connect(self.show_index)
+        self.top.search.textChanged.connect(self._filter)
+
+        self.rail = NavRail()
+        self.rail.devices.clicked.connect(self.show_index)
+        self.rail.device.clicked.connect(self.show_device)
+        self.log_button = self.rail.log
         self.log_button.setChecked(True)
-        self.log_button.setToolTip("BLE ログの表示・非表示")
         self.log_button.toggled.connect(self.show_log)
-        self.statusBar().addPermanentWidget(self.report_button)
-        self.statusBar().addPermanentWidget(self.log_button)
+        self.report_button = self.rail.report
+        self.report_button.clicked.connect(lambda: self.open_report())
 
-        QShortcut(LIST_TOGGLE_KEY, self, activated=self.toggle_list)
+        right = QWidget()
+        right_layout = QVBoxLayout(right)
+        right_layout.setContentsMargins(0, 0, 0, 0)
+        right_layout.setSpacing(0)
+        right_layout.addWidget(self.top)
+        right_layout.addWidget(self.splitter, 1)
+        central = QWidget()
+        body = QHBoxLayout(central)
+        body.setContentsMargins(0, 0, 0, 0)
+        body.setSpacing(0)
+        body.addWidget(self.rail)
+        body.addWidget(right, 1)
+        self.setCentralWidget(central)
+
+        QShortcut(PAGE_TOGGLE_KEY, self, activated=self.toggle_page)
+        QShortcut(QKeySequence.StandardKey.Find, self, activated=self._focus_search)
         self._devices.subscribe(self._on_device_changed)
         self._devices.subscribe_advertisements(self._on_advertisement)
         self._recording.subscribe(self._on_recorded)
         self.list_panel.set_rows([], self._devices.hint(), scanning=False)
-        self._refresh_right()
+        self._refresh()
         self.say("デバイス未接続")
 
     # ---- actions ----
 
     async def scan(self) -> None:
-        self.say("スキャン中…")
+        self.say("スキャン中…", busy=True)
         self.list_panel.set_scanning(True, "スキャン中…")
         try:
             rows = await self._devices.scan()
@@ -156,21 +158,52 @@ class MainWindow(QMainWindow):
             self.say(f"スキャンに失敗しました: {exc}")
             return
         self.list_panel.set_rows(rows, self._devices.hint(), scanning=False)
-        self._refresh_right()
+        self._refresh()
         if rows:
             self.say(f"{len(rows)} 台のデバイスが見つかりました")
         else:
             self.say("デバイスが見つかりませんでした。電源と距離を確認してください")
 
     def select(self, address: str) -> None:
+        """Open a device's page from its row."""
+        self.top.search.clear()
         self._screen.select(address)
         self.list_panel.set_viewed(address)
-        self._refresh_right()
+        self._refresh()
+
+    def show_index(self) -> None:
+        self.top.search.clear()
+        self._screen.show_index()
+        self._refresh()
+
+    def toggle_page(self) -> None:
+        """REQ-UI-002: the shortcut goes between the index and the viewed device's page."""
+        self.top.search.clear()
+        self._screen.toggle_page()
+        self._refresh()
+
+    def show_device(self) -> None:
+        """The rail's 「デバイス」: back to the viewed device's page."""
+        address = self._screen.screen.viewed
+        if address is not None:
+            self.select(address)
+
+    def _focus_search(self) -> None:
+        self.top.search.setFocus()
+        self.top.search.selectAll()
+
+    def _filter(self, query: str) -> None:
+        if self._screen.screen.page is Page.INDEX:
+            self.list_panel.set_filter(query)
+            return
+        view = self._views.get(self._screen.screen.viewed or "")
+        if view is not None:
+            view.set_filter(query)
 
     async def connect_device(self, address: str) -> None:
         row = self._devices.device(address)
         label = row.label if row else address
-        self.say(f"{label} に接続中…")
+        self.say(f"{label} に接続中…", busy=True)
         try:
             await self._devices.connect(address)
         except Exception as exc:
@@ -179,8 +212,9 @@ class MainWindow(QMainWindow):
         view = self._view_for(address)
         tab = self._screen.user_connected(address)  # REQ-CON-004
         view.open_tab(tab)
+        self.top.search.clear()
         self.list_panel.set_viewed(address)
-        self._refresh_right()
+        self._refresh()
         await view.bind()
         row = self._devices.device(address)
         if row is not None:
@@ -202,19 +236,6 @@ class MainWindow(QMainWindow):
         ok = await self._devices.retry_probe(address)
         self.say("暗号化を確立しました。書き込みできます" if ok else "暗号化を確立できませんでした")
 
-    def toggle_list(self) -> None:
-        visible = self._screen.toggle_list()
-        if visible:
-            if self._body.indexOf(self.list_panel) < 0:
-                self._body.insertWidget(0, self.list_panel)
-            self.list_panel.show()
-            self._divider.show()
-        else:
-            self._body.removeWidget(self.list_panel)
-            self.list_panel.hide()
-            self._divider.hide()
-        self._refresh_right()
-
     def ask_path(self, suggested: str, title: str, kind: str) -> Path | None:
         """Where to save a file; tests replace this to skip the dialog."""
         path, _ = QFileDialog.getSaveFileName(self, title, str(Path.home() / suggested), kind)
@@ -224,9 +245,10 @@ class MainWindow(QMainWindow):
         return self.ask_path(suggested, "CSV で保存", "CSV (*.csv)")
 
     def show_log(self, visible: bool) -> None:
-        """REQ-UI-005: the BLE log's show / hide button."""
+        """REQ-UI-005: the BLE log's show / hide button, on the rail."""
         self.log_pane.setVisible(visible)
         if visible:
+            self.log_button.dot.hide()
             bar = self.log_pane.view.verticalScrollBar()
             bar.setValue(bar.maximum())
 
@@ -269,9 +291,18 @@ class MainWindow(QMainWindow):
         if view is not None and self._screen.is_viewed(address):
             view.refresh_recording()
 
-    def say(self, text: str) -> None:
-        """REQ-UI-005: the result of the last operation, as a sentence."""
-        self.statusBar().showMessage(text)
+    def say(self, text: str, *, busy: bool = False) -> None:
+        """REQ-UI-005: the result of the last operation, as a sentence, on the badge."""
+        self._message = text
+        self.badge.show_state(self.list_panel.connected_count(), text, busy=busy)
+
+    def status_message(self) -> str:
+        return self._message
+
+    def _on_log_entry(self, entry: LogEntry) -> None:
+        """REQ-UI-005: an ERROR while the log is hidden marks the log's rail button."""
+        if entry.level is Level.ERROR and not self.log_pane.isVisible():
+            self.log_button.dot.show()
 
     # ---- session and advertisement updates ----
 
@@ -279,6 +310,7 @@ class MainWindow(QMainWindow):
         # Only this device's row and view change; the viewed screen is not rebuilt
         # for another device (REQ-CON-002).
         self.list_panel.update_row(row)
+        self.badge.show_state(self.list_panel.connected_count(), self._message)
         view = self._views.get(row.address)
         if view is not None:
             if row.has_session:
@@ -286,7 +318,7 @@ class MainWindow(QMainWindow):
             else:
                 self._drop_view(view)
         if self._screen.is_viewed(row.address):
-            self._refresh_right()
+            self._refresh()
             if row.lost:
                 self.say(f"{row.label} に再接続できませんでした。電源と距離を確認してください")
 
@@ -297,7 +329,7 @@ class MainWindow(QMainWindow):
             if adv is not None:
                 self.advertisement_view.show_advertisement(adv)
 
-    # ---- right side ----
+    # ---- the device page ----
 
     def _view_for(self, address: str) -> DeviceView:
         view = self._views.get(address)
@@ -318,6 +350,7 @@ class MainWindow(QMainWindow):
             )
             view.close_requested.connect(lambda a: asyncio.ensure_future(self.disconnect_device(a)))
             view.retry_probe_requested.connect(lambda a: asyncio.ensure_future(self.retry_probe(a)))
+            view.tabs.currentChanged.connect(lambda _i: self._refresh_crumb())
             self._views[address] = view
             self.stack.addWidget(view)
         return view
@@ -332,10 +365,17 @@ class MainWindow(QMainWindow):
 
         asyncio.ensure_future(dispose())
 
-    def _refresh_right(self) -> None:
+    def _refresh(self) -> None:
+        page = self._screen.screen.page
         address = self._screen.screen.viewed
         self.log_pane.set_viewed(address)  # REQ-LOG-004
         row = self._devices.device(address) if address else None
+        self.rail.set_current(index=page is Page.INDEX, device_name=row.label if row else None)
+        if page is Page.INDEX:
+            self.pages.setCurrentWidget(self.list_panel)
+            self._refresh_crumb()
+            return
+        self.pages.setCurrentWidget(self.device_page)
         pane = self._screen.right_pane(has_session=bool(row and row.has_session))
         if pane is RightPane.DEVICE and address in self._views:
             self.stack.setCurrentWidget(self._views[address])
@@ -348,38 +388,47 @@ class MainWindow(QMainWindow):
             self.stack.setCurrentWidget(self.advertisement_view)
         else:
             self.stack.setCurrentWidget(self._placeholder)
-        # REQ-UI-003: with the list hidden, the top row names the viewed device.
-        show_device = not self._screen.screen.list_visible and pane is RightPane.DEVICE
-        self.viewed_label.setVisible(bool(show_device))
-        self.viewed_button.setVisible(bool(show_device))
-        if show_device and row is not None:
-            self.viewed_label.setText(f"<b>{row.label}</b>　{row.status}")
-            self.viewed_button.setText("閉じる" if row.lost else "切断")
+        self._show_header(row)
+        self._refresh_crumb()
 
-    def _viewed_button_clicked(self) -> None:
+    def _show_header(self, row: DeviceViewModel | None) -> None:
+        """The device page's heading: name, state, and its connect / disconnect button."""
+        header = self.device_header
+        header.setVisible(row is not None)
+        if row is None:
+            return
+        header.title.setText(row.label)
+        if row.has_session:
+            parts = [row.status] + ([row.security] if row.security else [])
+        else:
+            parts = ["未接続"] + ([row.rssi] if row.rssi else [])
+        tone = "green" if row.connected else "red" if row.lost else "mute"
+        color = getattr(theme.current(), tone)
+        first = f'<span style="color:{color}">{parts[0]}</span>'
+        header.sub.setText(" · ".join([first, *parts[1:], row.address]))
+        header.button.setText("閉じる" if row.lost else "切断" if row.has_session else "接続")
+        header.button.setEnabled(not row.ota_active)  # REQ-CON-024, REQ-OTA-010
+        header.button.setToolTip("OTA の間は切断できません" if row.ota_active else "")
+
+    def _refresh_crumb(self) -> None:
         address = self._screen.screen.viewed
-        if address is not None:
-            asyncio.ensure_future(self.disconnect_device(address))
+        if self._screen.screen.page is Page.INDEX or address is None:
+            self.top.show_index()
+            return
+        row = self._devices.device(address)
+        view = self._views.get(address)
+        tab = view.tab_name() if view is not None and self.stack.currentWidget() is view else ""
+        self.top.show_device(row.label if row else address, tab)
 
-    # ---- REQ-UI-002: peek at the hidden list ----
-
-    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # Qt override
-        if not self._screen.screen.list_visible:
-            if watched is self.toggle_button and event.type() == QEvent.Type.Enter:
-                self._peek_list()
-            elif watched is self.list_panel and event.type() == QEvent.Type.Leave:
-                self.list_panel.hide()
-        return super().eventFilter(watched, event)
-
-    def _peek_list(self) -> None:
-        panel = self.list_panel
-        panel.setParent(self._central)
-        panel.setAutoFillBackground(True)
-        top = self.toggle_button.mapTo(self._central, self.toggle_button.rect().bottomLeft())
-        width = max(panel.minimumWidth(), panel.sizeHint().width())
-        panel.setGeometry(0, top.y(), width, self._central.height() - top.y())
-        panel.show()
-        panel.raise_()
+    def _device_button_clicked(self) -> None:
+        address = self._screen.screen.viewed
+        row = self._devices.device(address) if address else None
+        if row is None:
+            return
+        if row.has_session:
+            asyncio.ensure_future(self.disconnect_device(row.address))
+        else:
+            asyncio.ensure_future(self.connect_device(row.address))
 
     def closeEvent(self, event: QCloseEvent) -> None:  # Qt override, not snake_case
         asyncio.ensure_future(self._devices.shutdown())
