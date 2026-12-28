@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ble-diag-console"
-version = "0.9.0"
+version = "0.9.1"
 description = "Profile-driven BLE diagnostics and OTA console"
 readme = "README.md"
 requires-python = ">=3.14"
@@ -37,6 +37,9 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+markers = ["gui: drives the Qt window offscreen; CI runs pytest -m 'not gui'"]
+# qasync still calls asyncio.iscoroutinefunction, deprecated in Python 3.14.
+filterwarnings = ["ignore:'asyncio.iscoroutinefunction' is deprecated:DeprecationWarning:qasync"]
 
 # Architecture boundaries are checked by scripts/check_architecture.py (pure
 # stdlib). import-linter would be the off-the-shelf choice, but its grimp core

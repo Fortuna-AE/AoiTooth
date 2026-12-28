@@ -32,6 +32,6 @@
 
 | 事項 | 現状の扱い |
 | --- | --- |
-| CI で GUI を起動するか | CI は GUI を一切起動しない（安全側）。ubuntu-latest で PySide6 が import・起動できるかは未検証。CI が緑にならなければ、`QT_QPA_PLATFORM=offscreen` で `MainWindow` を構築するだけの smoke を足すか検討する |
+| CI で GUI を起動するか | CI は GUI を起動しない（安全側）。`tests/ui/` の GUI テストには `gui` の印を付け、CI は `pytest -m "not gui"` で除く（2026-12-28）。ubuntu-latest で PySide6 を offscreen で起動できるかは未検証。CI の結果を確認するときに、GUI テストも CI で実行するかを決める |
 | firmware リポジトリへの記録 | firmware リポジトリの `docs/action-items.md` に、この PC ツールの構想を記録するか未定 |
 | コミットメッセージ規約 | firmware と同じ `:: type(scope) 概要 ::` にするか未定。これまでは Conventional Commits 風（`feat(core) ...`）で行っている |
