@@ -34,11 +34,15 @@ class Recording:
         self._start = start
         self.rows: list[Row] = []
         self.latest: dict[str, bytes] = {}  # last value seen by Read or Notify
+        self.updated: dict[str, datetime] = {}  # when each latest value arrived
+        self.services: list[DiscoveredService] = []  # the last discover result
         self._current: Row = {}
         self.ended_at: datetime | None = None
 
-    def value(self, uuid: str, raw: bytes, *, notified: bool) -> None:
+    def value(self, uuid: str, raw: bytes, *, notified: bool, at: datetime | None = None) -> None:
         self.latest[uuid] = raw
+        if at is not None:
+            self.updated[uuid] = at
         if notified:
             self._current[uuid] = raw
 
@@ -61,9 +65,15 @@ class RecordingTransport:
     """Wraps a transport and hands every value read or notified to the device's
     recording."""
 
-    def __init__(self, inner: BleTransportPort, sink: Callable[[str, bytes, bool], None]) -> None:
+    def __init__(
+        self,
+        inner: BleTransportPort,
+        sink: Callable[[str, bytes, bool], None],
+        on_discover: Callable[[list[DiscoveredService]], None] | None = None,
+    ) -> None:
         self._inner = inner
         self._sink = sink
+        self._on_discover = on_discover
 
     async def connect(
         self, address: str, *, on_disconnect: DisconnectCallback | None = None
@@ -77,7 +87,10 @@ class RecordingTransport:
         return await self._inner.is_connected()
 
     async def discover(self) -> list[DiscoveredService]:
-        return await self._inner.discover()
+        services = await self._inner.discover()
+        if self._on_discover is not None:
+            self._on_discover(services)
+        return services
 
     async def read(self, uuid: str) -> bytes:
         raw = await self._inner.read(uuid)
@@ -131,9 +144,14 @@ class Recorder:
         def sink(uuid: str, raw: bytes, notified: bool) -> None:
             recording = self._recordings.get(address)
             if recording is not None and recording.ended_at is None:
-                recording.value(uuid, raw, notified=notified)
+                recording.value(uuid, raw, notified=notified, at=self._wall_clock())
 
-        return RecordingTransport(transport, sink)
+        def discovered(services: list[DiscoveredService]) -> None:
+            recording = self._recordings.get(address)
+            if recording is not None:
+                recording.services = list(services)
+
+        return RecordingTransport(transport, sink, discovered)
 
     def on_state(self, address: str, state: SessionState) -> None:
         recording = self._recordings.get(address)

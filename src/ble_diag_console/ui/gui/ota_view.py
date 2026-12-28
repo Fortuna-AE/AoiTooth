@@ -8,6 +8,7 @@ after a failure.
 
 import asyncio
 from collections.abc import Callable
+from pathlib import Path
 
 from PySide6.QtWidgets import (
     QFileDialog,
@@ -121,7 +122,8 @@ class OtaView(QWidget):
         )
 
         try:
-            result = await self._presenter.run(self._image, self._on_progress)
+            name = Path(self._path_edit.text()).name
+            result = await self._presenter.run(self._image, self._on_progress, name=name)
         except Exception as exc:
             self._state_label.setText(f"ERROR: {exc}")
             self._on_status(f"OTA に失敗しました: {exc}")

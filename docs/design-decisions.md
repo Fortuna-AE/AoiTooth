@@ -41,6 +41,13 @@
 - グラフの縦軸の範囲としきい値の対応（temperature と temperature_threshold）、記録の CSV の列も、プロファイルに書く（2026-12-28）。試作はこれらをアプリに固定していたが、それでは別のプロファイルでグラフと記録を使用できない。そこで `chart` に `low` / `high` / `threshold` を書けるようにし、CSV の列にする項目に `record: true` を付ける。列名は `<name>_<unit>` で機械的に作るため、`REQ-REC-001` の `ota_state` 列は `ota_status_state` と `ota_status_bytes_written` に改めた。書き方は [docs/gatt-profile-format.md](gatt-profile-format.md) にある。
 - 自動記録のファイルは `~/Documents/ble-diag-console/` に `<デバイス名>_<開始時刻>_auto.csv` として作る（2026-12-28）。保存先をユーザーが選べるようにするかは未決である。
 
+## BLE ログと不具合報告
+
+- BLE ログの行は `application/` で作る（2026-12-28）。ログには、どの画面から行った操作かに関係なく、Read・Write・Notify・CCCD の書き込みを残す必要がある。presenter ごとに書くと、OTA が自ら行う `ota_status` の購読のように presenter を通らない操作が漏れる。そこで、記録の `RecordingTransport` と同じく transport を包む `LoggingTransport` が GATT の操作を、`DeviceManager` が接続・自動再接続・断念とスキャンを、それぞれログに出す。値のデコードは `adapters/` の `Codec` が受け持つため、関数として注入する。
+- 保持する最新の 3,000 行（`REQ-LOG-008`）は、各デバイスと「スキャン・共通」のそれぞれに適用する（2026-12-28）。全体で 3,000 行とすると、Notify やアドバタイズの DEBUG が多いデバイスが、他のデバイスの行を押し出す。
+- 不具合報告の「直近の OTA」は、OTA の実行ごとに、ファイル名・サイズ・工程ごとの結果（`ota_status` の購読、開始、転送、完了の通知）を記録して書き出す（2026-12-28）。再起動後の再接続と `firmware_version` の確認の工程は、着手順 7（OTA の続き）で加える。
+- 自動記録の停止は、ステータスバーではなく BLE ログに出す（`REQ-REC-013`）。ステータスバーには直前の操作の結果だけを出す。
+
 ## 既知の制約
 
 - **ペアリング / ボンド管理**: macOS を含む多くの環境で、ボンドの列挙・削除はどの言語からもできない。アプリ内に操作から独立した「ペアリング解除」は用意できない。

@@ -176,6 +176,12 @@ class DeviceView(QWidget):
         self._time_axis.set(axis)
         self.refresh_recording()
 
+    def set_axis(self, axis: TimeAxis) -> None:
+        """REQ-LOG-005: the time display was changed elsewhere (the BLE log, or
+        another device's enlarged view)."""
+        self.zoom_view.set_axis(axis)
+        self.refresh_recording()
+
     def save_csv(self) -> None:
         """REQ-REC-001."""
         name, _ = self._recording.csv(self.address)
