@@ -422,7 +422,7 @@ stateDiagram-v2
 
 ## 形式検証
 
-　接続セッションの状態遷移は、試作の上の操作だけでは組み合わせを確認しきれないため、仕様記述言語 Quint でモデル化して検査する。モデルは [docs/20-requirements/formal/session.qnt](formal/session.qnt) で、1 台分の接続・自動再接続・断念・ユーザー切断・読み取りのみ・OTA（再起動まで）と、OTA が自ら行う `ota_status` の購読を表す。値・グラフ・ログは対象外である。
+　接続セッションの状態遷移は、試作の上の操作だけでは組み合わせを確認しきれないため、仕様記述言語 Quint でモデル化して検査する。モデルは [docs/20-requirements/formal/session.qnt](formal/session.qnt) で、1 台分の接続・自動再接続・断念・ユーザー切断・読み取りのみ・OTA（中断と再起動を含む）と、OTA が自ら行う `ota_status` の購読を表す。値・グラフ・ログは対象外である。
 
 | 不変条件 | 内容 | 対応する要求 |
 | --- | --- | --- |
@@ -459,9 +459,8 @@ quint run docs/20-requirements/formal/session.qnt --invariant=invAll --max-steps
 
 ## 現行実装との差分
 
-　現行の Python 実装（`v0.7.0` 時点）は、本書の要求の一部を満たしていない。主な差分は次のとおりであり、実装は本書に合わせて改める。
+　現行の Python 実装（`v0.8.0` 時点）は、本書の要求の一部を満たしていない。主な差分は次のとおりであり、実装は本書に合わせて改める。
 
 | 項目 | 現行実装 | 本書の要求 |
 | --- | --- | --- |
 | アドバタイズの firmware 情報 | 「—（Manufacturer data の形式が未合意）」と表示する | firmware の版を表示する（`REQ-SCN-007`） |
-| OTA 後 | 完了で終了 | 再接続して firmware_version を確認 |

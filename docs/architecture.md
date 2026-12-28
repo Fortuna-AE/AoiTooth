@@ -36,7 +36,8 @@ ble-diag-console/
 │   │   ├── characteristics.py         # Characteristic 表の構成と、行ごとの Read / Write / Notify
 │   │   ├── recording.py               # デバイスごとの記録（1 秒 1 行）
 │   │   ├── ble_log.py                 # BLE ログ（デバイスごと・スキャン共通）と GATT 操作のログ出力
-│   │   ├── ota.py                     # 進捗コールバック付き OTA オーケストレーション
+│   │   ├── ota.py                     # OTA の転送と、再起動後の版の確認までの手順
+│   │   ├── notify_hub.py              # Notify の購読を characteristic ごとに 1 つに共有する
 │   │   └── security.py                # 接続直後の security probe の Read（暗号化の確立）
 │   ├── adapters/
 │   │   ├── codec.py                   # プロファイルを走査して value_types を適用する
@@ -68,21 +69,23 @@ ble-diag-console/
 - `profile.py`: GATT プロファイルのドメインモデル。サービス、characteristic、値の形式、アクセス要件（暗号化要否）を表す。
 - `value_types.py`: 「signed 16bit・0.01℃ 単位」「unsigned 32bit・秒」「可変長文字列」といった値型ごとの `bytes ↔ 値` 変換。純粋関数。
 - `uuids.py`: UUID の正規化。128bit（ハイフン有無）と 16bit（`0x` 有無）を受け付け、小文字・ハイフン区切りの正規形を返す。
-- `ota.py`: OTA の状態（IDLE / IN_PROGRESS / SUCCESS / ERROR）と進捗、OTA Control の opcode（開始・中断）と OTA Status のフレーミング、チャンク分割。無線を使用せずにテストできる部分だけを持ち、転送ループ（書き込み・通知待ち）は `application/ota.py` が担う。
+- `ota.py`: OTA の状態（IDLE / IN_PROGRESS / SUCCESS / ERROR）と進捗、OTA Control の opcode（開始・中断）と OTA Status のフレーミング、チャンク分割、イメージの `esp_app_desc_t` からの版の読み取り、再起動後の版の判定。無線を使用せずにテストできる部分だけを持ち、転送ループ（書き込み・通知待ち）は `application/ota.py` が担う。
 - `session.py`: 1 台分の接続セッションの状態機械。接続・自動再接続・断念・読み取りのみ・ユーザー切断と、OTA が自ら行う `ota_status` の購読を、遷移ごとのメソッドとして持つ。遷移は [docs/20-requirements/formal/session.qnt](20-requirements/formal/session.qnt) と 1 対 1 に対応し、Quint で検査した不変条件を `tests/domain/test_session.py` のランダムウォークでも検査する。
 - `errors.py`: ドメインレベルの例外型。
 
 ### application/
 
-　アプリケーション固有の手順。`domain/` と `ports.py` のみに依存する。ユースケースは機能単位で 8 モジュールにまとめる（1 ファイル 1 ユースケースには割らない）。
+　アプリケーション固有の手順。`domain/` と `ports.py` のみに依存する。ユースケースは機能単位で 9 モジュールにまとめる（1 ファイル 1 ユースケースには割らない）。
 
 - `ports.py`: 外部 I/O の抽象。`BleScannerPort`（継続スキャンの start / stop。アドバタイズを 1 件ずつ通知先へ渡す。接続とは独立）、`BleTransportPort`（1 台分の connect / discover / read / write / subscribe。connect は切断の通知先を受け取る）、`ProfileRepositoryPort`（プロファイルの取得）、`NotifyPreferencesPort`（行ごとの Notify の ON/OFF の記憶）を `typing.Protocol` で定義する。
-- `devices.py` / `connection.py` / `characteristics.py` / `recording.py` / `ble_log.py` / `ota.py` / `security.py`: 各機能のユースケース。ポート越しに I/O を要求し、結果を presenter が扱える形で返す。
+- `devices.py` / `connection.py` / `characteristics.py` / `recording.py` / `ble_log.py` / `ota.py` / `notify_hub.py` / `security.py`: 各機能のユースケース。ポート越しに I/O を要求し、結果を presenter が扱える形で返す。
 - `connection.py`: 1 台分のセッションを受け持つ。transport の切断通知を受けて自動再接続（最大 3 回、待機は 2・4・8 秒）を行い、結果を `domain/session.py` の状態機械に渡す。接続処理のうち初期値の Read と Notify の購読は、まだ行わない（2026-12-26 時点）。
 - `devices.py`: `DeviceManager` がスキャン結果とデバイスごとのセッションを管理する。接続のたびに新しい transport と `ConnectionSession` を作るため、複数台を同時に接続できる。スキャナは最初の「スキャン」で起動したまま止めない。一覧に載せるデバイスは「スキャン」1 回分（3 秒）に届いたアドバタイズで決め、それ以外の時間に届いたアドバタイズは一覧にあるデバイスの RSSI と内容の更新にだけ用いる。RSSI はデバイスごとに直近 60 件を保持する。スキャンし直しても、セッションを持つデバイスは一覧に残す。
 - `characteristics.py`: discover の結果をプロファイルと照合し、Characteristic 表の構成（service ごとの区切りと並び）を決める。discover で得られるのは UUID と Properties だけであり、名前と型はプロファイルとの照合で決まる。プロファイルに無い characteristic も UUID で表に載せ、Read・Write・Notify を行える。Notify の初期状態は、ユーザーが行で切り替えた記憶があればそれに従い、無ければプロファイルの `chart` に従う。
 - `recording.py`: `Recorder` が、デバイスごとに接続開始から 1 秒 1 行の記録を持つ。値は transport を包んで受け取るため、Characteristic 表の Notify も OTA が自ら行う `ota_status` の購読も記録に入る。その秒に Notify で届かなかった値と、切断していた秒は欠測とする。記録はセッションが終わっても残し、同じデバイスへ次に接続したときに破棄する。不具合報告のため、値ごとの最終更新の時刻と、直近の discover の結果も持つ。
 - `ble_log.py`: `BleLog` が、デバイスごとと「スキャン・共通」の BLE ログを、それぞれ最新の 3,000 行まで持つ。各行は時刻、レベル（ERROR / WARN / INFO / DEBUG）、内容と、接続開始の時刻を持つ。`LoggingTransport` が transport を包み、Read・Write・Notify・CCCD の書き込みと discover を、呼び出しは INFO、バイト列は DEBUG、失敗は ERROR で出す。プロファイルに無い characteristic は discover の時点で WARN を出す。接続・自動再接続・断念とスキャン・アドバタイズの行は `devices.py` が出す。
+- `ota.py`: `OtaSession` が転送（`ota_control` の START、`ota_data` の Write、`ota_status` の通知待ち）を行う。`OtaFlow` は、転送、デバイス側の検証、再起動、再接続、バージョン確認の 5 工程を進め、工程ごとの結果を `OtaRecord` に残す。再起動の後は、`DeviceManager` の継続スキャンでアドバタイズを最大 30 秒待ってから接続し、`firmware_version` をイメージの版（`domain/ota.py` が `esp_app_desc_t` から読む）と比べる。各工程は `ConnectionSession` の OTA の遷移として状態機械に伝える。
+- `notify_hub.py`: `NotifyHub` がデバイスの transport を包み、Notify の購読を characteristic ごとに 1 つにして、届いた値を購読者全員に渡す。Characteristic 表と OTA は、それぞれ `view()` で得た自分用の transport で購読するため、OTA が `ota_status` の購読を止めても表の購読は残る。
 - `security.py`: 接続直後に、プロファイルの `security_probe`（暗号化必須の Read を持つ characteristic）を Read する。macOS の CoreBluetooth は暗号化必須の Read でしか auto-pair しないため、この Read で暗号化を確立してから、設定の characteristic と OTA の暗号化必須 Write に進む。プロファイルに probe が無ければ何もしない（背景は [docs/design-decisions.md](design-decisions.md) の「既知の制約」）。
 
 ### adapters/
@@ -99,7 +102,7 @@ ble-diag-console/
 
 　最も外側。フレームワークと配線。
 
-- `infrastructure/container.py`: すべての依存を組み立てる。ポートに具体アダプタを結線し、ユースケースと presenter を生成する。Characteristic 表と OTA の presenter は、デバイスのアドレスを受け取り、そのセッションの transport で作る。OTA の presenter には、そのデバイスの BLE ログへの出力先と、直近の OTA の記録の保存先を渡す。
+- `infrastructure/container.py`: すべての依存を組み立てる。ポートに具体アダプタを結線し、ユースケースと presenter を生成する。Characteristic 表と OTA の presenter は、デバイスのアドレスを受け取り、そのセッションの `NotifyHub` から得た transport で作る。OTA の presenter はセッションごとに 1 つで、再起動と再接続を挟んでも結果を保つ。OTA の手順には、そのデバイスの BLE ログへの出力先と、直近の OTA の記録の保存先を渡す。
 - `infrastructure/notify_preferences.py`: `NotifyPreferencesPort` を `QSettings` で実装する。記憶はプロファイル単位で、キーは characteristic 名（プロファイルに無いものは UUID）である。
 - `infrastructure/display_preferences.py`: 時刻表示の設定（時刻、接続からの経過）と、BLE ログの表示レベルを `QSettings` で記憶する。時刻表示の設定は BLE ログとグラフの拡大表示の目盛りで共通であり、一方で変えると他方も追従する。
 - `infrastructure/motion.py`: OS の「動きを減らす」設定を読む。Qt にはこの設定を読む API が無いため、macOS は `defaults` コマンド、Windows は `SystemParametersInfo` で読む。読めなければ「減らさない」として扱う。
