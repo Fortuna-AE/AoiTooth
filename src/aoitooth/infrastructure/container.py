@@ -66,7 +66,7 @@ class Container:
     @cached_property
     def report_presenter(self) -> ReportPresenter:
         try:
-            app = f"AoiTooth {version('AoiTooth')}"
+            app = f"AoiTooth {version('aoitooth')}"
         except PackageNotFoundError:
             app = "AoiTooth"
         return ReportPresenter(

@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AoiTooth アイコン案</title>
+<style>
+/* Icon candidates for AoiTooth. Each icon is a 1024 x 1024 symbol drawn on the macOS
+   icon grid (an 824 px plate, corner radius 185), shown at the sizes the OS uses. */
+:root{color-scheme:light dark;--bg:light-dark(#f4f5f7,#121417);--ink:light-dark(#14161a,#e9ebef);
+--mute:light-dark(#5b616b,#a0a6b0);--line:light-dark(#d9dce1,#2c3036);--panel:light-dark(#fff,#1a1d21)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 system-ui,"Hiragino Sans",sans-serif}
+main{max-width:1180px;margin:0 auto;padding:28px 24px 60px}
+h1{font-size:22px;margin:0 0 4px}
+p.lead{margin:0 0 24px;color:var(--mute)}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px}
+.card h2{font-size:16px;margin:0 0 2px}
+.card p{margin:0 0 12px;color:var(--mute);font-size:13px}
+.row{display:flex;align-items:flex-end;gap:14px}
+.size{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;color:var(--mute)}
+.desk{display:flex;gap:16px;margin-top:14px}
+.desk div{flex:1;border-radius:8px;padding:12px;display:flex;align-items:center;gap:14px;font-size:12px}
+.desk .light{background:linear-gradient(135deg,#dfe7f3,#f6efe6);color:#333}
+.desk .dark{background:linear-gradient(135deg,#1d2433,#2b1f2e);color:#ddd}
+.dock{margin-top:28px}
+.dock h2{font-size:16px;margin:0 0 8px}
+.dockbar{display:inline-flex;gap:10px;padding:10px 14px;border-radius:20px;background:rgba(120,130,150,.25);backdrop-filter:blur(8px)}
+.dockbar svg{filter:drop-shadow(0 3px 4px rgba(0,0,0,.25))}
+svg.icon{display:block}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="aoi" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3d78ff"/><stop offset="1" stop-color="#0b3fa8"/>
+    </linearGradient>
+    <linearGradient id="night" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#36405a"/><stop offset="1" stop-color="#151a24"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e3e9f4"/>
+    </linearGradient>
+    <linearGradient id="glow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#a9c2ff"/><stop offset="1" stop-color="#5f8bff"/>
+    </linearGradient>
+    <!-- a molar: two cusps on the crown, two roots -->
+    <path id="tooth" d="M330 330C330 258 402 238 452 262C490 280 534 280 572 262C622 238 694 258 694 330C694 420 672 470 660 540C648 630 640 742 600 762C565 780 548 722 540 662C534 622 490 622 484 662C476 722 459 780 424 762C384 742 376 630 364 540C352 470 330 420 330 330Z"/>
+    <clipPath id="toothclip"><use href="#tooth"/></clipPath>
+
+    <!-- A: a white tooth on Aoi blue, the Bluetooth rune cut into the crown -->
+    <symbol id="iconA" viewBox="0 0 1024 1024">
+      <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#aoi)"/>
+      <use href="#tooth" fill="#fff"/>
+      <polyline points="452,386 572,496 512,552 512,320 572,376 452,486" fill="none" stroke="#2457d6" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+
+    <!-- B: the Bluetooth rune with signal arcs, on the rail's dark colour -->
+    <symbol id="iconB" viewBox="0 0 1024 1024">
+      <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#night)"/>
+      <polyline points="372,392 552,572 462,662 462,302 552,392 372,572" fill="none" stroke="url(#glow)" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M622 402A140 140 0 0 1 622 562" fill="none" stroke="#7ea2ff" stroke-width="44" stroke-linecap="round" opacity=".9"/>
+      <path d="M690 336A240 240 0 0 1 690 628" fill="none" stroke="#7ea2ff" stroke-width="44" stroke-linecap="round" opacity=".55"/>
+    </symbol>
+
+    <!-- C: a blue tooth on a white plate, crossed by a pulse line (diagnosis) -->
+    <symbol id="iconC" viewBox="0 0 1024 1024">
+      <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#paper)"/>
+      <use href="#tooth" fill="url(#aoi)"/>
+      <polyline points="250,452 400,452 446,372 512,560 566,410 600,452 774,452" fill="none" stroke="#fff" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+      <polyline points="250,452 330,452" fill="none" stroke="#2457d6" stroke-width="34" stroke-linecap="round"/>
+      <polyline points="694,452 774,452" fill="none" stroke="#2457d6" stroke-width="34" stroke-linecap="round"/>
+    </symbol>
+
+    <!-- D: a tooth made of radio waves rising from one point -->
+    <symbol id="iconD" viewBox="0 0 1024 1024">
+      <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#aoi)"/>
+      <g clip-path="url(#toothclip)" fill="none" stroke="#fff" stroke-width="38" stroke-linecap="round">
+        <circle cx="512" cy="590" r="58" fill="#fff" stroke="none"/>
+        <path d="M402 520A130 130 0 0 1 622 520"/>
+        <path d="M322 470A220 220 0 0 1 702 470"/>
+        <path d="M250 420A310 310 0 0 1 774 420"/>
+      </g>
+      <use href="#tooth" fill="none" stroke="#fff" stroke-width="22"/>
+    </symbol>
+  </defs>
+</svg>
+
+<main>
+  <h1>AoiTooth アイコン案</h1>
+  <p class="lead">各案を Dock（128 px）から Finder・タスクバー（32 px）、タイトルバー（16 px）の大きさまで並べた。小さい大きさで形が潰れないかを見る。</p>
+  <div class="grid" id="cards"></div>
+  <section class="dock">
+    <h2>Dock に並べたとき</h2>
+    <div class="dockbar" id="dock"></div>
+  </section>
+</main>
+
+<script>
+const ICONS = [
+  ['A', '青い歯にルーン', '白い歯に Bluetooth の記号を刻む。名前をそのまま絵にした案。'],
+  ['B', 'ルーンと電波', 'アイコン列と同じ暗い色に、Bluetooth の記号と電波。歯は描かず、BLE の道具だと伝える案。'],
+  ['C', '歯と波形', '青い歯を心電図のような波形が横切る。「診る」道具であることを示す案。'],
+  ['D', '電波でできた歯', '一点から広がる電波で歯の形を描く。BLE と歯を一つの形にまとめた案。'],
+];
+const use = (id, px) => `<svg class="icon" width="${px}" height="${px}" viewBox="0 0 1024 1024" role="img" aria-label="案 ${id}"><use href="#icon${id}"/></svg>`;
+document.getElementById('cards').innerHTML = ICONS.map(([id, name, text]) => `
+  <article class="card" data-icon="${id}">
+    <h2>案 ${id}: ${name}</h2>
+    <p>${text}</p>
+    <div class="row">
+      ${[192, 128, 64, 32, 16].map(px => `<div class="size">${use(id, px)}${px} px</div>`).join('')}
+    </div>
+    <div class="desk">
+      <div class="light">${use(id, 48)}${use(id, 32)}${use(id, 16)}明るい背景</div>
+      <div class="dark">${use(id, 48)}${use(id, 32)}${use(id, 16)}暗い背景</div>
+    </div>
+  </article>`).join('');
+document.getElementById('dock').innerHTML = ICONS.map(([id]) => use(id, 64)).join('');
+</script>
+</body>
+</html>

@@ -6,10 +6,11 @@
 
 - `pyproject.toml`: 依存と `[project.scripts]` エントリポイント。Briefcase の `[tool.briefcase]` テーブルは (6) で追加する。
 - 同梱プロファイル: `src/aoitooth/resources/profiles/*.yml` をパッケージデータとして配置し、`importlib.resources` で読む。パッケージディレクトリ配下にあるため wheel・アプリバンドルに自動で含まれる。
+- アイコン: 原画は `src/aoitooth/resources/icon/aoitooth.svg`。配布物用の `icons/aoitooth.icns`（macOS、16〜1024 px）、`icons/aoitooth.ico`（Windows、16〜256 px）、`icons/aoitooth-<大きさ>.png` は `python scripts/make_icons.py` で作る（`.icns` は `iconutil` を使用するため macOS で実行する）。Briefcase には `icon = "icons/aoitooth"` として渡す見込みである。
 
 ## (6) で決める・行うこと
 
-- `[tool.briefcase]` / `[tool.briefcase.app.AoiTooth]`（bundle ID、sources、対象 OS、アイコン、`resources/` の同梱指定）
+- `[tool.briefcase]` / `[tool.briefcase.app.aoitooth]`（bundle ID、sources、対象 OS、アイコン、`resources/` の同梱指定）
 - Windows: Authenticode 証明書での署名（未署名だと SmartScreen 警告）
 - macOS: Developer ID 署名 + notarize（未署名だと Gatekeeper がブロック）
 - CI へのビルドマトリクス（windows-latest / macos-latest）追加と、タグ push での成果物添付
