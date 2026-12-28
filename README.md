@@ -24,7 +24,7 @@
 
 | 項目 | 条件 |
 | --- | --- |
-| OS | macOS、Windows |
+| OS | macOS 13 以降（Intel、Apple シリコン）、64 bit の Windows |
 | Bluetooth | BLE に対応したアダプタ（PC 内蔵で可） |
 | デバイス | 同梱プロファイル `xiao-esp32c3` の GATT を持つ firmware |
 
