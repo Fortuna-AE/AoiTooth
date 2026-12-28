@@ -26,7 +26,7 @@ pip install -e ".[dev]"
 ruff check .
 ruff format --check .
 python scripts/check_architecture.py   # アーキテクチャ境界の検査
-pytest
+pytest                                 # GUI テスト（tests/ui/、offscreen）を含む
 python -m ble_diag_console             # GUI 起動（実機に接続して使用する）
 ```
 
@@ -69,8 +69,9 @@ Read と Notify の切り替え、値又は hex による書き込みを行え�
 実装した。firmware 側の対応状況は未確認である。詳細は
 [docs/design-decisions.md](docs/design-decisions.md) の「既知の制約」を参照。
 
-　`adapters/bleak_transport.py` と `ui/` は実機・手動確認のみで、CI には含まれない
-（[docs/architecture.md](docs/architecture.md) のテスト戦略を参照）。実機では
+　`adapters/bleak_transport.py` は実機・手動確認のみである。`ui/` は `tests/ui/` で offscreen の
+ウィンドウを操作して検証するが、CI では実行しない（[docs/architecture.md](docs/architecture.md) の
+テスト戦略を参照）。実機では
 `scan → connect → discover → read → notify` と、GUI の `MainWindow` による一連の流れ（scan → 接続 →
 Diagnostics 反映 → 切断）を確認済みである。同梱プロファイルの検証は `pytest`
 （`tests/infrastructure/test_resources.py`）に含まれる。次に行うことは
