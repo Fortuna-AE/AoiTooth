@@ -1,6 +1,6 @@
 # アクションアイテム
 
-　次に行うことと、まだ決めていないことの一覧（2026-12-28 時点）。実装済みの範囲は [README.md](../README.md) の「状態」、設計の根拠と既知の制約は [docs/design-decisions.md](design-decisions.md) を参照。完了した項目はこの文書から消す。
+　次に行うことと、まだ決めていないことの一覧（2026-12-28 時点）。実装済みの範囲は [docs/40-development/development.md](40-development/development.md) の「実装の状態」、設計の根拠と既知の制約は [docs/design-decisions.md](design-decisions.md) を参照。完了した項目はこの文書から消す。
 
 ## 要求仕様への追従
 
