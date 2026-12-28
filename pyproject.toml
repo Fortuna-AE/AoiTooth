@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "aoitooth"
-version = "0.10.1"
+version = "0.10.2"
 description = "Profile-driven BLE diagnostics and OTA console"
 readme = "README.md"
 license = "MIT"
@@ -46,6 +46,57 @@ bundle = "io.github.fortuna-ae"
 formal_name = "AoiTooth"
 sources = ["src/aoitooth"]
 icon = "icons/aoitooth"
+# The app loads QtCore, QtGui, QtWidgets and QtSvg only (and, through them, QtDBus).
+# Drop the parts of PySide6-Essentials it never loads: QML and Qt Quick, the
+# designer tools, translations and build-time files. Patterns cover the macOS
+# layout (PySide6/Qt/lib/*.framework, *.abi3.so) and the Windows one (Qt6*.dll, *.pyd).
+cleanup_paths = [
+    "**/PySide6/*.app",
+    "**/PySide6/*.exe",
+    "**/PySide6/Qt/qml",
+    "**/PySide6/qml",
+    "**/PySide6/Qt/translations",
+    "**/PySide6/translations",
+    "**/PySide6/Qt/metatypes",
+    "**/PySide6/metatypes",
+    "**/PySide6/include",
+    "**/PySide6/typesystems",
+    "**/PySide6/glue",
+    "**/PySide6/Qt/libexec",
+    "**/PySide6/Qt/plugins/designer",
+    "**/PySide6/Qt/plugins/qmltooling",
+    "**/PySide6/Qt/plugins/qmllint",
+    "**/PySide6/Qt/plugins/qmlls",
+    "**/PySide6/Qt/plugins/sqldrivers",
+    "**/PySide6/plugins/designer",
+    "**/PySide6/plugins/qmltooling",
+    "**/PySide6/plugins/qmllint",
+    "**/PySide6/plugins/qmlls",
+    "**/PySide6/plugins/sqldrivers",
+    "**/PySide6/Qt/lib/QtQuick*.framework",
+    "**/PySide6/Qt/lib/QtQml*.framework",
+    "**/PySide6/Qt/lib/QtLabs*.framework",
+    "**/PySide6/Qt/lib/QtLottie*.framework",
+    "**/PySide6/Qt/lib/QtDesigner*.framework",
+    "**/PySide6/Qt/lib/QtHelp.framework",
+    "**/PySide6/Qt/lib/QtSql.framework",
+    "**/PySide6/Qt/lib/QtTest.framework",
+    "**/PySide6/Qt6Quick*.dll",
+    "**/PySide6/Qt6Qml*.dll",
+    "**/PySide6/Qt6Labs*.dll",
+    "**/PySide6/Qt6Lottie*.dll",
+    "**/PySide6/Qt6Designer*.dll",
+    "**/PySide6/Qt6Help.dll",
+    "**/PySide6/Qt6Sql.dll",
+    "**/PySide6/Qt6Test.dll",
+    "**/PySide6/QtQuick*",
+    "**/PySide6/QtQml*",
+    "**/PySide6/QtDesigner*",
+    "**/PySide6/QtHelp*",
+    "**/PySide6/QtSql*",
+    "**/PySide6/QtTest*",
+    "**/PySide6/QtUiTools*",
+]
 
 [tool.briefcase.app.aoitooth.macOS]
 # PySide6 ships macOS wheels for 13.0 and later only.
