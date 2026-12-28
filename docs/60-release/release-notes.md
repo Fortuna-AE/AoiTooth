@@ -1,15 +1,15 @@
 # リリースノート
 
-　この文書は、AoiTooth の版ごとに、利用者から見て変わったことを新しい順に記す。各版は Git の annotated tag `vX.Y.Z` として取り出せる。配布物（`.dmg`・`.msi`）はまだ公開しておらず、どの版もソースから起動する（2026-12-28 時点）。0.9.1 までの版は、改名前の名前 ble-diag-console で公開した。
+　この文書は、AoiTooth の版ごとに、利用者から見て変わったことを新しい順に記す。各版は Git の annotated tag `vX.Y.Z` として取り出せる。配布物（`.dmg`・`.msi`）は 0.10.0 から GitHub Releases に置き、0.9.1 までの版はソースから起動する。0.9.1 までの版は、改名前の名前 ble-diag-console で公開した。
 
-## 0.10.0（未リリース）
+## 0.10.0（2026-12-28）
 
 - **アプリ名を AoiTooth に改めた。** ソースからの起動は `python -m aoitooth` になる。
 - 改名前に保存した設定（Notify の ON と OFF、BLE ログのレベル、時刻の表示）は、初めて起動したときに引き継ぐ。
 - 自動記録の保存先を `~/Documents/AoiTooth/` に改めた。改名前の記録は `~/Documents/ble-diag-console/` に残る。
 - アプリのアイコンを作り、Dock（macOS）、タスクバーとタイトルバー（Windows）に表示するようにした。
 - 使い方の手引き（[docs/70-operation/user-guide.md](../70-operation/user-guide.md)）を加えた。
-- **最初の配布物を公開する。** macOS 用の `.dmg`（macOS 13 以降、Intel と Apple シリコン）と Windows 用の `.msi` を、署名なしで GitHub Releases に置く。初回の起動で出る警告の越え方は [README.md](../../README.md) の「配布物から」に記す。
+- **最初の配布物を公開した。** macOS 用の `.dmg`（macOS 13 以降、Intel と Apple シリコン）と Windows 用の `.msi` を、署名なしで GitHub Releases に置く。初回の起動で出る警告の越え方は [README.md](../../README.md) の「配布物から」に記す。
 - ライセンスを MIT と定めた。
 
 ## 0.9.1（2026-12-28）
