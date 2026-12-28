@@ -4,11 +4,15 @@ of its GitHub Release.
 
     python scripts/release_notes.py 0.10.0
 
+Relative links are rewritten to the files at the tag on GitHub, since the
+Release page has no directory to resolve them against.
+
 Fails when the version has no section, or when it does not match the version in
 pyproject.toml, so a tag pushed without updating either does not publish.
 Pure stdlib, so it runs on the release runner before anything is installed.
 """
 
+import posixpath
 import re
 import sys
 import tomllib
@@ -16,6 +20,18 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 NOTES = ROOT / "docs" / "60-release" / "release-notes.md"
+REPOSITORY = "https://github.com/Fortuna-AE/AoiTooth"
+_LINK = re.compile(r"\]\((?!https?://|#)([^)]+)\)")
+
+
+def absolute_links(markdown: str, tag: str, base: str = "docs/60-release") -> str:
+    """``[x](../../README.md)`` → ``[x](<REPOSITORY>/blob/<tag>/README.md)``."""
+
+    def rewrite(match: re.Match[str]) -> str:
+        path = posixpath.normpath(posixpath.join(base, match.group(1)))
+        return f"]({REPOSITORY}/blob/{tag}/{path})"
+
+    return _LINK.sub(rewrite, markdown)
 
 
 def section(text: str, version: str) -> str | None:
@@ -50,7 +66,7 @@ def main(argv: list[str]) -> int:
     if body is None:
         print(f"{NOTES.relative_to(ROOT)} has no section for {version}", file=sys.stderr)
         return 1
-    sys.stdout.write(body)
+    sys.stdout.write(absolute_links(body, f"v{version}"))
     return 0
 
 
