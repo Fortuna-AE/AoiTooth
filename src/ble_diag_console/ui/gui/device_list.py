@@ -4,7 +4,8 @@ Binds to :class:`~ble_diag_console.adapters.presenters.device_presenter.DeviceVi
 rows only. Requirement IDs refer to ``docs/20-requirements/requirements.md``.
 """
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtGui import QPainter, QPaintEvent
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -35,13 +36,57 @@ def _row_style(p: Palette, viewed: bool) -> str:
     )
 
 
+class _ElidedLabel(QLabel):
+    """A one-line label that shortens its text with … to fit, and shows the whole
+    text as a tooltip once shortened. A long name (or a macOS UUID address) then
+    no longer pushes the row's button out of the list."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._full = ""
+
+    def setText(self, text: str) -> None:  # Qt override
+        self._full = text
+        super().setText(text)
+        self._sync_tooltip()
+
+    def full_text(self) -> str:
+        return self._full
+
+    def elided(self) -> str:
+        return self.fontMetrics().elidedText(
+            self._full, Qt.TextElideMode.ElideRight, self.contentsRect().width()
+        )
+
+    def minimumSizeHint(self) -> QSize:  # Qt override
+        return QSize(0, super().minimumSizeHint().height())
+
+    def sizeHint(self) -> QSize:  # Qt override
+        return QSize(0, super().sizeHint().height())
+
+    def resizeEvent(self, event) -> None:  # Qt override
+        super().resizeEvent(event)
+        self._sync_tooltip()
+
+    def paintEvent(self, _event: QPaintEvent) -> None:  # Qt override
+        painter = QPainter(self)
+        painter.setPen(self.palette().color(self.foregroundRole()))
+        painter.setFont(self.font())
+        rect = self.contentsRect()
+        flags = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        painter.drawText(rect, flags, self.elided())
+
+    def _sync_tooltip(self) -> None:
+        self.setToolTip(self._full if self.elided() != self._full else "")
+
+
 class _Row(QFrame):
     def __init__(self, panel: DeviceListPanel, row: DeviceViewModel) -> None:
         super().__init__()
         self.setObjectName("row")
         self.address = row.address
         self._panel = panel
-        self._name = QLabel()
+        self._name = _ElidedLabel()
         self._name.setStyleSheet("font-weight: bold;")
         self._meta = QLabel()
         self._security = QLabel()
@@ -123,6 +168,9 @@ class DeviceListPanel(QWidget):
         theme.style(self._hint, lambda p: f"color: {p.mute}; padding: 8px;")
         self._list = QListWidget()
         self._list.setSpacing(2)
+        # Rows fit the list's width; a long name is shortened, not scrolled to.
+        self._list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._list.setResizeMode(QListWidget.ResizeMode.Adjust)
         self._list.setStyleSheet(
             "QListWidget { border: none; } QListWidget::item { border: none; }"
             " QListWidget::item:selected { background: transparent; }"
