@@ -25,7 +25,7 @@ python scripts/check_architecture.py   # アーキテクチャ境界の検査
 pytest                                 # GUI テスト（tests/ui/、offscreen）を含む
 ```
 
-　`pytest` は 284 件のテストを実行する（2026-12-28 時点）。このうち `tests/ui/` の 31 件は `gui` の印を持ち、offscreen の Qt でウィンドウを組み立てて操作する。CI は GUI を起動しないため、`pytest -m "not gui"` で残りの 253 件だけを実行する。テストの方針は [docs/architecture.md](../architecture.md) の「テスト戦略」に記す。
+　`pytest` は 286 件のテストを実行する（2026-12-28 時点）。このうち `tests/ui/` の 31 件は `gui` の印を持ち、offscreen の Qt でウィンドウを組み立てて操作する。CI は GUI を起動しないため、`pytest -m "not gui"` で残りの 255 件だけを実行する。テストの方針は [docs/architecture.md](../architecture.md) の「テスト戦略」に記す。
 
 　配布物（`.dmg`・`.msi`）の作り方と公開の手順は [docs/packaging.md](../packaging.md) に記す。
 

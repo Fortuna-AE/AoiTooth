@@ -35,16 +35,22 @@
 ### 配布物から
 
 　[GitHub Releases](https://github.com/Fortuna-AE/AoiTooth/releases) から、macOS 用の
-`AoiTooth-<版>.dmg` と Windows 用の `AoiTooth-<版>.msi` を入手する。配布物は 0.10.0 から置いている。
+`AoiTooth-<版>.dmg` と Windows 用の `AoiTooth-<版>.msi` を入手する。配布物は 0.10.1 から置いている。
 リポジトリは非公開であり、入手できるのはリポジトリに招かれた人に限られる（2026-12-28 時点）。
 
-　配布物には署名を付けないため、初回の起動時に OS が警告を出す。次の手順のうち、macOS で起動を
-拒否されることは確認済みで、警告を越えて開けることは未確認である。
+　配布物には署名を付けないため、初回に開くとき OS が警告を出す。macOS では `.dmg` と
+`AoiTooth.app` のそれぞれで、「“…” は開いていません」と表示されることを確認した。警告を越えて
+開けることは未確認である（2026-12-28 時点）。
 
-- **macOS**: `.dmg` を開き、`AoiTooth.app` を「アプリケーション」に移す。初回に開けなかった場合は、
-  「システム設定」→「プライバシーとセキュリティ」の下に出る「このまま開く」を押す。「壊れている」と
-  表示された場合は、ターミナルで `xattr -dr com.apple.quarantine /Applications/AoiTooth.app` を
-  実行してから開く。
+- **macOS**:
+  1. `.dmg` を開く。「開いていません」と表示されたら「完了」を押す（「ゴミ箱に入れる」は押さない）。
+  2. 「システム設定」→「プライバシーとセキュリティ」を開き、下の方に出る「このまま開く」を押す。
+  3. 開いた `.dmg` の中の `AoiTooth.app` を「アプリケーション」に移す。
+  4. `AoiTooth.app` を開く。再び「開いていません」と表示されたら、手順 2 と同じ操作を行う。
+
+  「このまま開く」が出ない場合は、ターミナルで `xattr -d com.apple.quarantine <.dmg のパス>` を
+  実行してから `.dmg` を開く。`.app` を移した後なら
+  `xattr -dr com.apple.quarantine /Applications/AoiTooth.app` を実行する。
 - **Windows**: `.msi` を実行する。「Windows によって PC が保護されました」と表示された場合は、
   「詳細情報」→「実行」を押す。
 
