@@ -31,6 +31,11 @@ class Palette:
     red_tint: str  # errors
     missing: str  # chart bars of seconds without a value
     blue_strong: str  # the newest chart bar
+    hover: str  # a row under the pointer
+    rail: str  # the icon rail on the left (REQ-UI-001)
+    rail_ink: str
+    badge: str  # the floating status badge (REQ-UI-005)
+    badge_ink: str
 
     def q(self, name: str, alpha: int = 255) -> QColor:
         color = QColor(getattr(self, name))
@@ -54,6 +59,11 @@ LIGHT = Palette(
     red_tint="#fdecea",
     missing="#c8c8c8",
     blue_strong="#0b3fa8",
+    hover="#f7f8fa",
+    rail="#2a3140",
+    rail_ink="#c6ccd6",
+    badge="#1b1f26",
+    badge_ink="#e9ebef",
 )
 DARK = Palette(
     dark=True,
@@ -71,6 +81,11 @@ DARK = Palette(
     red_tint="#3a1c18",
     missing="#4a4f57",
     blue_strong="#c3d3ff",
+    hover="#1f2328",
+    rail="#0b0d10",
+    rail_ink="#c6ccd6",
+    badge="#e9ebef",
+    badge_ink="#14161a",
 )
 
 StyleMaker = Callable[[Palette], str]

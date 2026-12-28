@@ -9,7 +9,8 @@ to ``docs/20-requirements/requirements.md``.
 import asyncio
 from collections.abc import Awaitable, Callable
 
-from PySide6.QtCore import Qt, QTimer, QVariantAnimation
+from PySide6.QtCore import Qt, QTimer, QVariantAnimation, Signal
+from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import (
     QButtonGroup,
     QComboBox,
@@ -32,7 +33,9 @@ from ...adapters.presenters.characteristic_presenter import (
     SectionViewModel,
     WriteKind,
 )
+from ...adapters.presenters.screen_presenter import matches
 from . import theme
+from .shell import IconLabel
 from .theme import Palette
 
 StatusCallback = Callable[[str], None]
@@ -62,6 +65,7 @@ class _Row:
         self._bound = False
         self._choice_set = False
         self._locked = False  # the ota_status Notify, while OTA runs
+        self.rule: QFrame | None = None  # the line under the row
 
         # Column 1: what the characteristic is (REQ-DIA-011).
         self.head = QWidget()
@@ -366,6 +370,14 @@ class _Row:
 
         theme.style(self.value, make)
 
+    def matches(self, query: str) -> bool:
+        return matches(query, self.vm.title, self.key)
+
+    def set_shown(self, shown: bool) -> None:
+        for widget in (self.head, self.value_box, self.write_box, self.rule):
+            if widget is not None:
+                widget.setVisible(shown)
+
     def set_state(self, *, bound: bool, writable: bool, ota_active: bool = False) -> None:
         self._bound, self._writable = bound, writable
         self._locked = ota_active and self.key == OTA_STATUS  # REQ-DIA-036
@@ -392,6 +404,8 @@ class CharacteristicTable(QWidget):
         self._writable = False
         self._ota_active = False
         self._on_status: StatusCallback | None = None
+        self._sections: list[tuple[_SectionHeader, list[str]]] = []
+        self._query = ""
 
         self._grid_host = QWidget()
         self._grid = QGridLayout(self._grid_host)
@@ -403,6 +417,7 @@ class CharacteristicTable(QWidget):
         self._grid.setColumnMinimumWidth(2, 360)
         self._scroll = QScrollArea()
         self._scroll.setWidgetResizable(True)
+        self._scroll.setFrameShape(QFrame.Shape.NoFrame)
         self._scroll.setWidget(self._grid_host)
 
         self._placeholder = QLabel("接続すると、characteristic の一覧がここに表示されます")
@@ -495,35 +510,100 @@ class CharacteristicTable(QWidget):
             if widget is not None:
                 widget.deleteLater()
         self._rows.clear()
+        self._sections.clear()
 
     def _rebuild(self, sections: list[SectionViewModel]) -> None:
         self._clear()
         line = 0
         for section in sections:
-            header = QLabel(f"<b>{section.title}</b>&nbsp;&nbsp;<small>{section.uuid}</small>")
-            tint = "panel" if section.known else "amber_tint"
-            theme.style(
-                header,
-                lambda p, t=tint: (
-                    f"background: {getattr(p, t)}; color: {p.ink}; padding: 6px 4px;"
-                    " margin-top: 6px;"
-                ),
-            )
+            header = _SectionHeader(section)
+            header.clicked.connect(self._apply_filter)
             self._grid.addWidget(header, line, 0, 1, 3)
             line += 1
+            keys: list[str] = []
             for vm in section.rows:
                 row = _Row(self, vm)
                 self._grid.addWidget(row.head, line, 0)
                 self._grid.addWidget(row.value_box, line, 1)
                 self._grid.addWidget(row.write_box, line, 2)
                 line += 1
-                rule = QFrame()
-                rule.setFrameShape(QFrame.Shape.HLine)
-                theme.style(rule, lambda p: f"color: {p.line};")
-                self._grid.addWidget(rule, line, 0, 1, 3)
+                row.rule = QFrame()
+                row.rule.setFrameShape(QFrame.Shape.HLine)
+                theme.style(row.rule, lambda p: f"color: {p.line};")
+                self._grid.addWidget(row.rule, line, 0, 1, 3)
                 line += 1
                 self._rows[vm.key] = row
+                keys.append(vm.key)
+            self._sections.append((header, keys))
         self._grid.setRowStretch(line, 1)
+        self._apply_filter()
+
+    # ---- folding and filtering (the top bar's filter) ----
+
+    def set_filter(self, query: str) -> None:
+        self._query = query
+        self._apply_filter()
+
+    def section(self, title: str) -> _SectionHeader:
+        return next(h for h, _ in self._sections if h.title == title)
+
+    def visible_keys(self) -> list[str]:
+        return [k for k, row in self._rows.items() if not row.head.isHidden()]
+
+    def _apply_filter(self) -> None:
+        for header, keys in self._sections:
+            hits = [k for k in keys if self._rows[k].matches(self._query)]
+            header.setVisible(bool(hits) or not self._query)
+            header.show_count(len(hits), len(keys))
+            for key in keys:
+                self._rows[key].set_shown(header.is_open and key in hits)
+
+
+class _SectionHeader(QFrame):
+    """One service, as the header of a folder-like group; a click folds its rows
+    (REQ-UI-003)."""
+
+    clicked = Signal()
+
+    def __init__(self, section: SectionViewModel) -> None:
+        super().__init__()
+        self.setObjectName("sh")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.title = section.title
+        self.is_open = True
+        self._label = QLabel()
+        self._uuid = _small(section.uuid)
+        self._mark = QLabel("−")
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(12, 7, 12, 7)
+        layout.setSpacing(8)
+        layout.addWidget(IconLabel("folder", size=16))
+        layout.addWidget(self._label)
+        layout.addWidget(self._uuid, 1)
+        layout.addWidget(self._mark)
+        tint = "panel" if section.known else "amber_tint"
+        theme.style(
+            self,
+            lambda p, t=tint: (
+                f"QFrame#sh {{ background: {getattr(p, t)}; border: 1px solid {p.line};"
+                " border-radius: 6px; margin-top: 10px; }"
+                f" QFrame#sh QLabel {{ color: {p.ink}; background: transparent; }}"
+            ),
+        )
+
+    def show_count(self, shown: int, total: int) -> None:
+        count = f"{shown}/{total}" if shown != total else str(total)
+        self._label.setText(f"<b>{self.title}</b>&nbsp;&nbsp;({count})")
+
+    def toggle(self) -> None:
+        self.is_open = not self.is_open
+        self._mark.setText("−" if self.is_open else "+")
+        self.clicked.emit()
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:  # Qt override
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.toggle()
+        super().mousePressEvent(event)
 
 
 def _small(text: str) -> QLabel:

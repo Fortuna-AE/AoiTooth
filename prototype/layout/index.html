@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BLE 診断コンソール レイアウト試作</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Layout prototype: page navigation in the manner of a documentation index.
+   rail (icons) | top bar (breadcrumb + search) | page (index of devices, or one device)
+   log is a drawer pulled up from the bottom; a floating badge replaces the status bar. */
+:root{color-scheme:light dark;
+--bg:light-dark(#f4f5f7,#121417);--ink:light-dark(#14161a,#e9ebef);--mute:light-dark(#5b616b,#a0a6b0);
+--line:light-dark(#d9dce1,#2c3036);--panel:light-dark(#ffffff,#1a1d21);--head:light-dark(#eceef1,#20242a);
+--hover:light-dark(#fafbfc,#1f2328);--blue:light-dark(#2457d6,#7ea2ff);--red:light-dark(#c8321e,#ff8a78);
+--amber:light-dark(#a15c00,#f0b45a);--green:light-dark(#1d7a4c,#6fd3a0);
+--rail:light-dark(#2a3140,#0b0d10);--railink:#c6ccd6;--badge:light-dark(#1b1f26,#e9ebef);--badgeink:light-dark(#e9ebef,#14161a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.5 "IBM Plex Sans JP",system-ui,sans-serif;overflow:hidden}
+.mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+button{font:inherit;color:inherit;cursor:pointer}
+.app{display:grid;grid-template-columns:64px 1fr;height:100vh}
+/* rail */
+.rail{background:var(--rail);display:flex;flex-direction:column;align-items:stretch;padding:6px 0}
+#r-log.on{border-left-color:transparent}
+.rail hr{border:0;border-top:1px solid rgba(255,255,255,.16);margin:6px 12px}
+.rail b{font-weight:400;font-size:10px;line-height:1}
+.rail button:disabled{opacity:.4;cursor:default}
+.rail button{background:none;border:0;height:56px;display:grid;place-items:center;align-content:center;gap:4px;color:var(--railink);border-left:3px solid transparent;position:relative}
+.rail button:hover{color:#fff;background:rgba(255,255,255,.06)}
+.rail button.on{color:#fff;border-left-color:var(--blue);background:rgba(255,255,255,.08)}
+.rail svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.rail .sp{flex:1}
+.rail .tip{position:absolute;left:68px;top:50%;transform:translateY(-50%);background:var(--badge);color:var(--badgeink);font-size:12px;padding:3px 8px;border-radius:4px;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .1s;z-index:9}
+.rail button:hover .tip{opacity:1}
+.rail .dot{position:absolute;top:7px;right:16px;width:8px;height:8px;border-radius:50%;background:var(--red)}
+/* main column */
+.main{display:grid;grid-template-rows:56px 1fr auto;min-height:0}
+.top{display:flex;align-items:center;gap:12px;padding:0 20px;border-bottom:1px solid var(--line);background:var(--bg)}
+.crumb{display:flex;align-items:center;gap:8px;flex:1;white-space:nowrap;overflow:hidden}
+.crumb a{color:var(--ink);text-decoration:none;font-size:15px}
+.crumb a:hover{color:var(--blue)}
+.crumb .sep{color:var(--mute)}
+.crumb .here{font-size:12px;font-weight:700;letter-spacing:.06em;color:var(--mute);text-transform:uppercase;overflow:hidden;text-overflow:ellipsis}
+.search{width:240px;padding:7px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);font:inherit}
+.page{overflow:auto;padding:28px clamp(16px,5vw,64px) 90px}
+.pagehead{display:flex;align-items:flex-end;gap:16px;margin:0 0 18px}
+.pagehead h1{font-size:24px;line-height:1.2;margin:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pagehead .sub{color:var(--mute);font-size:13px}
+.pagehead .grow{flex:1}
+.btn{white-space:nowrap;border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:5px 14px}
+.btn:hover{border-color:var(--blue)}
+.btn.primary{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.on{background:var(--green);border-color:var(--green);color:#fff}
+.btn:disabled{opacity:.5;cursor:default}
+/* folder groups */
+.group{border:1px solid var(--line);border-radius:6px;background:var(--bg);margin-bottom:16px}
+.group>.gh{display:flex;align-items:center;gap:8px;padding:8px 14px;background:var(--head);border-bottom:1px solid var(--line);border-radius:6px 6px 0 0;font-weight:700;cursor:pointer;user-select:none}
+.group.shut>.gh{border-bottom:0;border-radius:6px}
+.group>.gh .n{font-weight:400;color:var(--mute)}
+.group>.gh .tg{margin-left:auto;color:var(--mute);font-weight:400;font-size:18px;line-height:1}
+.group>.gb{padding:6px}
+.group.shut>.gb{display:none}
+.group svg{width:16px;height:16px;stroke:var(--mute);fill:none;stroke-width:1.6}
+/* index rows */
+.row{display:grid;grid-template-columns:24px 1fr auto;gap:4px 12px;align-items:start;padding:10px 12px;border-radius:5px;cursor:pointer}
+.row:hover{background:var(--hover)}
+.row:hover .t{color:var(--blue)}
+.row svg{width:20px;height:20px;stroke:var(--mute);fill:none;stroke-width:1.5;margin-top:3px}
+.row:hover svg{stroke:var(--blue)}
+.row .t{font-size:18px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .s{grid-column:2;color:var(--mute);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .side{grid-row:1/3;grid-column:3;align-self:center;display:flex;gap:8px;align-items:center}
+.ok{color:var(--green)}.bad{color:var(--red)}.warn{color:var(--amber)}
+.empty{color:var(--mute);padding:14px 12px}
+/* device page */
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:18px}
+.tabs button{background:none;border:0;border-bottom:2px solid transparent;padding:8px 14px;color:var(--mute)}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--blue);font-weight:600}
+.recbar{display:flex;align-items:center;gap:8px;margin-bottom:12px;color:var(--mute)}
+.recbar .grow{flex:1}
+.charts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:20px}
+.chart{border:1px solid var(--line);border-radius:6px;background:var(--panel);padding:10px 12px}
+.chart .h{display:flex;justify-content:space-between;font-weight:600}
+.chart .h span:last-child{font-family:"IBM Plex Mono",monospace;font-weight:500}
+.chart canvas{width:100%;height:80px;display:block;margin-top:6px}
+.ch{display:grid;grid-template-columns:24px minmax(0,1fr) minmax(0,220px) auto;gap:2px 12px;align-items:center;padding:10px 12px;border-radius:5px}
+.ch:hover{background:var(--hover)}
+.ch svg{width:18px;height:18px;stroke:var(--mute);fill:none;stroke-width:1.5;grid-row:1/3}
+.ch .t{font-size:16px}
+.ch .s{grid-column:2;color:var(--mute);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ch .v{grid-column:3;grid-row:1/3;text-align:right}
+.ch .v b{display:block;font-family:"IBM Plex Mono",monospace;font-weight:500;font-size:15px}
+.ch .v small{color:var(--mute);font-size:11px}
+.ch .a{grid-column:4;grid-row:1/3;display:flex;gap:6px}
+.ch .a input{width:90px;padding:4px 6px;border:1px solid var(--line);border-radius:5px;background:var(--panel);color:var(--ink);font:inherit}
+.adv{display:grid;grid-template-columns:160px 1fr;gap:6px 16px;padding:8px 12px}
+.adv dt{color:var(--mute)}.adv dd{margin:0}
+.ota{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:12px 0}
+.ota div{border:1px solid var(--line);border-radius:6px;padding:8px;background:var(--panel);text-align:center;font-size:13px;color:var(--mute)}
+.ota div.done{border-color:var(--green);color:var(--green)}
+.ota div.cur{border-color:var(--blue);color:var(--blue)}
+.bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;background:var(--blue);width:0}
+/* log drawer */
+.drawer{border-top:1px solid var(--line);background:var(--panel);display:none;grid-template-rows:auto auto 1fr;height:220px;min-height:90px;max-height:70vh}
+.grip{height:5px;margin-top:-3px;cursor:row-resize}.grip:hover{background:var(--blue)}
+.drawer.open{display:grid}
+.drawer .dh{display:flex;align-items:center;gap:10px;padding:6px 16px;border-bottom:1px solid var(--line)}
+.drawer .dh b{margin-right:8px}
+.drawer select{font:inherit;padding:2px 4px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:4px}
+.drawer .grow{flex:1}
+.drawer pre{margin:0;overflow:auto;padding:6px 16px;font:12px/1.6 "IBM Plex Mono",monospace}
+.drawer pre .e{color:var(--red)}.drawer pre .w{color:var(--amber)}
+/* floating badge */
+.badge{position:fixed;right:20px;bottom:20px;background:var(--badge);color:var(--badgeink);border-radius:6px;padding:8px 14px;display:flex;align-items:center;gap:10px;box-shadow:0 4px 16px rgba(0,0,0,.25);max-width:min(460px,70vw);z-index:5;transition:bottom .15s}
+.drawer.open~.badge{bottom:calc(var(--dh,220px) + 20px)}
+.badge .led{width:9px;height:9px;border-radius:50%;background:var(--mute);flex:none}
+.badge .led.ok{background:#3fbf7f}.badge .led.busy{background:#f0b45a}
+.badge .msg{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.badge .cnt{font-weight:700;white-space:nowrap;flex:none}
+/* report dialog */
+dialog{border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);width:min(520px,90vw);padding:20px}
+dialog::backdrop{background:rgba(0,0,0,.35)}
+dialog textarea{width:100%;height:90px;font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:5px;padding:6px}
+dialog .f{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+@media (max-width:760px){.charts{grid-template-columns:1fr}.ch{grid-template-columns:24px 1fr auto}.ch .v{grid-column:3;grid-row:1}.ch .a{grid-column:2/4;grid-row:3}.search{width:140px}}
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="rail" aria-label="主な操作">
+    <button id="r-home" class="on" title=""><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><b>一覧</b><span class="tip">デバイス一覧のページ</span></button>
+    <button id="r-dev" disabled><svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M10 18h4"/></svg><b>デバイス</b><span class="tip">表示中のデバイスのページ</span></button>
+    <hr>
+    <button id="r-log" class="on"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 10h10M4 14h16M4 18h8"/></svg><b>ログ</b><span class="tip">BLE ログ（表示・非表示）</span><span class="dot" id="logdot" hidden></span></button>
+    <button id="r-rep"><svg viewBox="0 0 24 24"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17v.5"/></svg><b>報告</b><span class="tip">不具合報告…</span></button>
+    <span class="sp"></span>
+    <button id="r-theme"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"/></svg><span class="tip">外観（試作のみ: OS / ライト / ダーク）</span></button>
+  </nav>
+  <div class="main">
+    <header class="top">
+      <nav class="crumb" id="crumb"></nav>
+      <input class="search" id="q" placeholder="絞り込み" aria-label="絞り込み">
+    </header>
+    <main class="page" id="page"></main>
+    <section class="drawer open" id="drawer"><div class="grip" id="grip" title="ドラッグで高さを変える"></div>
+      <div class="dh"><b>BLE ログ</b>
+        <label>デバイス <select id="logdev"><option>表示中のデバイス</option><option>すべて</option></select></label>
+        <label>表示 <select><option>情報以上</option><option>詳細</option></select></label>
+        <span class="grow"></span><button class="btn">コピー</button><button class="btn">保存</button></div>
+      <pre id="log"></pre>
+    </section>
+    <div class="badge" id="badge"><span class="led" id="led"></span><span class="cnt" id="cnt"></span><span class="msg" id="msg"></span></div>
+  </div>
+</div>
+<dialog id="rep">
+  <h3 style="margin:0 0 8px">不具合報告</h3>
+  <p style="margin:0 0 10px;color:var(--mute)">BLE ログ、接続の情報、OTA の記録を 1 つのフォルダに保存する。</p>
+  <textarea placeholder="起きたことのメモ（任意）"></textarea>
+  <div class="f"><button class="btn" onclick="rep.close()">キャンセル</button><button class="btn primary" onclick="rep.close();say('不具合報告を保存しました')">保存…</button></div>
+</dialog>
+<script>
+const $=s=>document.querySelector(s);
+const ICON={dev:'<svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M10 18h4"/></svg>',
+ folder:'<svg viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3z"/></svg>',
+ ch:'<svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>'};
+const devs=[
+ {a:'74D36553-41E5-CA5B-9E2C-01A3F8B7D210',n:'74D36553-41E5-CA5B-9E2C-01A3F8B7D210',rssi:-71,named:false},
+ {a:'C1:7E:E1:EA:00:01',n:'XIAO-BLE-7EE1EA',rssi:-60,named:true},
+ {a:'C1:7E:E1:EA:00:02',n:'とても長いデバイスの名前を付けたテスト用の試作機（第 3 版）',rssi:-64,named:true},
+ {a:'C1:7E:E1:EA:00:03',n:'XIAO-A',rssi:-52,named:true,conn:true,enc:true}];
+const svcs=[
+ {n:'diagnostics',u:'b4729bf7-3ada-4b0b-9181-b980131e6466',c:[
+  {n:'temperature',u:'c8462a72-…-0e5cb05099cf',p:'Read, Notify',t:'int16, scale 0.01',v:'25.12 degC',raw:'D0 09',nt:true},
+  {n:'reset_reason',u:'9d04b51f-…-85d50feb6632',p:'Read, Notify',t:'uint8, enum',v:'power_on (1)',raw:'01'},
+  {n:'uptime',u:'a51be790-…-e3e7cb9116ff',p:'Read, Notify',t:'uint32',v:'90 s',raw:'5A 00 00 00'},
+  {n:'free_heap',u:'907e4620-…-ae9b8aad7ec0',p:'Read, Notify',t:'uint32',v:'200000 B',raw:'40 0D 03 00',nt:true},
+  {n:'rssi',u:'0a1b2c3d-…-a4b5c6d7e8f9',p:'Read, Notify',t:'int8',v:'-52 dBm',raw:'CC',nt:true}]},
+ {n:'settings',u:'5e1d2a90-7c1b-4f3e-9a41-2b8c0d6e7f10',c:[
+  {n:'device_label',u:'61c0…',p:'Read, Write（暗号化）',t:'utf8',v:'XIAO-A',raw:'58 49 41 4F 2D 41',w:true},
+  {n:'rssi_notify_interval',u:'61c1…',p:'Read, Write（暗号化）',t:'uint8, enum',v:'piggyback_5s (0)',raw:'00',w:true},
+  {n:'connection_priority',u:'61c2…',p:'Read, Write（暗号化）',t:'uint8, enum',v:'responsive (0)',raw:'00',w:true}]},
+ {n:'maintenance',u:'7a3f…',c:[
+  {n:'factory_reset',u:'7a40…',p:'Write（暗号化）',t:'確認付き',v:'—',raw:'',w:true,danger:true},
+  {n:'current_time',u:'7a41…',p:'Read, Write',t:'unix_s',v:'0 unix_s',raw:'00 00 00 00',w:true}]}];
+let route={p:'index'},viewed=null,tab='diag',shut={},q='',scanning=false,otaStep=-1,otaTimer=null;
+const LOG=['14:16:02.926 INFO  read(connection_priority) → responsive (0)','14:16:02.926 INFO  read(rssi_notify_interval) → piggyback_5s (0)','14:16:02.927 INFO  read(ota_status) → state=0, bytes_written=0','14:16:02.928 INFO  subscribe(temperature)','14:16:02.928 INFO  subscribe(free_heap)','<span class="e">14:16:03.362 ERROR write(device_label) → ATT 0x0F Insufficient Encryption</span>'];
+const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+function say(m,busy){$('#msg').textContent=m;const c=devs.filter(d=>d.conn).length;$('#cnt').textContent=c?`接続 ${c}`:'未接続';$('#led').className='led '+(busy?'busy':c?'ok':'')}
+function go(r){route=r;q='';$('#q').value='';$('#r-home').classList.toggle('on',r.p==='index');$('#r-dev').classList.toggle('on',r.p==='dev');$('#r-dev').disabled=!viewed;render()}
+function crumb(){const c=$('#crumb');const parts=[`<a href="#" data-go="index">ble-diag-console</a>`];
+ if(route.p==='index')parts.push('<span class="sep">/</span><span class="here">デバイス</span>');
+ else{const d=devs.find(x=>x.a===route.a);parts.push('<span class="sep">/</span><a href="#" data-go="index">デバイス</a>','<span class="sep">/</span>',`<span class="here" title="${esc(d.n)}">${esc(d.n)}${d.conn?' · '+(tab==='ota'?'OTA':'Diagnostics'):''}</span>`)}
+ c.innerHTML=parts.join('');$('#q').placeholder=route.p==='index'?'デバイスを絞り込み':'characteristic を絞り込み'}
+function group(id,title,n,body){return `<section class="group ${shut[id]?'shut':''}" data-g="${id}"><div class="gh">${ICON.folder}${esc(title)} <span class="n">(${n})</span><span class="tg">${shut[id]?'+':'−'}</span></div><div class="gb">${body}</div></section>`}
+function devRow(d){const sub=d.conn?`<span class="ok">接続中</span> · 暗号化: ${d.enc?'確立':'未確立'} · ${d.a}`:`${d.rssi} dBm · ${d.a}`;
+ return `<div class="row" data-dev="${d.a}" title="${esc(d.n)}">${ICON.dev}<div class="t">${esc(d.n)}</div><div class="s">${sub}</div><div class="side">${d.conn?'<button class="btn" data-act="disc">切断</button>':'<button class="btn" data-act="conn">接続</button>'}</div></div>`}
+function indexPage(){const m=d=>!q||d.n.toLowerCase().includes(q)||d.a.toLowerCase().includes(q);
+ const con=devs.filter(d=>d.conn&&m(d)),found=devs.filter(d=>!d.conn&&m(d));
+ return `<div class="pagehead"><div><h1>デバイス</h1><div class="sub">${scanning?'スキャン中…':'継続スキャン中。行を押すと、そのデバイスのページを開く'}</div></div><span class="grow"></span><button class="btn primary" data-act="scan" ${scanning?'disabled':''}>スキャン</button></div>`
+ +group('con','接続中',con.length,con.map(devRow).join('')||'<div class="empty">接続中のデバイスは無い</div>')
+ +group('found','見つかったデバイス',found.length,found.map(devRow).join('')||'<div class="empty">見つかったデバイスは無い。電源と距離を確認する</div>')}
+function chRow(c){const btns=[];if(/Read/.test(c.p))btns.push('<button class="btn" data-act="read">Read</button>');
+ if(/Notify/.test(c.p))btns.push(`<button class="btn ${c.nt?'on':''}" data-act="notify" data-ch="${c.n}" ${otaStep>=0&&c.n==='ota_status'?'disabled':''}>Notify ${c.nt?'ON':'OFF'}</button>`);
+ if(c.w)btns.unshift(c.danger?'':`<input value="${esc(c.v)}" aria-label="${c.n} の値">`),btns.push(`<button class="btn" data-act="write" data-ch="${c.n}">${c.danger?'実行…':'Write'}</button>`);
+ return `<div class="ch">${ICON.ch}<div class="t">${c.n}</div><div class="s mono">${c.u} · ${c.p} · ${c.t}</div><div class="v"><b class="${c.nt?'ok':''}">${esc(c.v)}</b><small class="mono">${c.raw}</small></div><div class="a">${btns.join('')}</div></div>`}
+function devPage(){const d=devs.find(x=>x.a===route.a);
+ let h=`<div class="pagehead"><div style="min-width:0"><h1 title="${esc(d.n)}">${esc(d.n)}</h1><div class="sub">${d.conn?`<span class="ok">接続中</span> · 🔒 暗号化: ${d.enc?'確立':'未確立'}`:`未接続 · ${d.rssi} dBm`} · <span class="mono">${d.a}</span></div></div><span class="grow"></span>${d.conn?`<button class="btn" data-act="disc" ${otaStep>=0?'disabled title="OTA の間は切断できない"':''}>切断</button>`:'<button class="btn primary" data-act="conn">接続</button>'}</div>`;
+ if(!d.conn){return h+group('adv','アドバタイズ',5,`<dl class="adv"><dt>名前</dt><dd>${esc(d.named?d.n:'（なし）')}</dd><dt>RSSI</dt><dd>${d.rssi} dBm</dd><dt>Service UUID</dt><dd class="mono">b4729bf7-3ada-4b0b-9181-b980131e6466</dd><dt>Manufacturer data</dt><dd class="mono">FF FF 01 02</dd><dt>最終受信</dt><dd>14:16:01（1 秒前）</dd></dl>`)}
+ h+=`<div class="tabs"><button data-tab="diag" class="${tab==='diag'?'on':''}">Diagnostics</button><button data-tab="ota" class="${tab==='ota'?'on':''}">OTA</button></div>`;
+ if(tab==='ota')return h+otaPane();
+ h+=`<div class="recbar">記録 42 行（接続から 0:42）<span class="grow"></span><button class="btn">CSV で保存</button><button class="btn">自動記録 OFF</button></div>`;
+ h+=`<div class="charts">${['temperature|25.12 degC','free_heap|200000 B','rssi|-52 dBm'].map((x,i)=>{const[a,b]=x.split('|');return `<div class="chart"><div class="h"><span>${a}</span><span>${b}</span></div><canvas data-i="${i}"></canvas></div>`}).join('')}</div>`;
+ const m=c=>!q||c.n.includes(q);
+ for(const s of svcs){const cs=s.c.filter(m);if(q&&!cs.length)continue;h+=group('s-'+s.n,s.n,cs.length,cs.map(chRow).join(''))}
+ return h}
+const STEPS=['転送','デバイス側の検証','再起動','再接続','バージョン確認'];
+function otaPane(){return `<div class="group"><div class="gh">${ICON.folder}ファームウェア更新</div><div class="gb" style="padding:14px">
+ <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="mono">firmware-0.9.0.bin</span><span style="color:var(--mute)">（版 0.9.0 / 現在 0.8.0）</span><span class="grow" style="flex:1"></span><button class="btn">イメージを選ぶ…</button><button class="btn primary" data-act="ota" ${otaStep>=0&&otaStep<5?'disabled':''}>OTA を開始</button></div>
+ <div class="ota">${STEPS.map((s,i)=>`<div class="${i<otaStep?'done':i===otaStep?'cur':''}">${i<otaStep?'✓ ':''}${s}</div>`).join('')}</div>
+ <div class="bar"><i style="width:${otaStep<0?0:Math.min(100,otaStep*20+20)}%"></i></div>
+ <p style="color:var(--mute);margin:10px 0 0">${otaStep<0?'イメージを選び、「OTA を開始」を押す。':otaStep>=5?'<span class="ok">0.9.0 に更新された</span>':STEPS[otaStep]+'中…'}</p></div></div>`}
+function col(v){const e=document.createElement('i');e.style.color=`var(${v})`;document.body.append(e);const c=getComputedStyle(e).color;e.remove();return c}
+function draw(){document.querySelectorAll('canvas').forEach(cv=>{const r=cv.getBoundingClientRect(),dp=devicePixelRatio||1;cv.width=r.width*dp;cv.height=r.height*dp;const g=cv.getContext('2d');g.scale(dp,dp);
+ g.strokeStyle=col('--line');g.strokeRect(.5,.5,r.width-1,r.height-1);g.strokeStyle=col('--blue');g.lineWidth=1.5;g.beginPath();
+ const i=+cv.dataset.i;for(let x=0;x<=60;x++){const y=r.height/2+Math.sin(x/6+i*2)*r.height*.25+(i===1?0:Math.cos(x/2.3)*4);x?g.lineTo(x*r.width/60,y):g.moveTo(0,y)}g.stroke()})}
+function render(){crumb();$('#page').innerHTML=route.p==='index'?indexPage():devPage();draw()}
+document.addEventListener('click',e=>{const t=e.target;
+ const gl=t.closest('[data-go]');if(gl){e.preventDefault();go({p:'index'});return}
+ const gh=t.closest('.gh');if(gh&&gh.parentElement.dataset.g){const id=gh.parentElement.dataset.g;shut[id]=!shut[id];render();return}
+ const tb=t.closest('[data-tab]');if(tb){tab=tb.dataset.tab;render();return}
+ const act=t.closest('[data-act]')?.dataset.act;const rowEl=t.closest('[data-dev]');
+ const addr=rowEl?rowEl.dataset.dev:route.a;const d=devs.find(x=>x.a===addr);
+ if(act==='scan'){scan();return}
+ if(act==='conn'){say(`${d.n} に接続中…`,true);setTimeout(()=>{d.conn=true;d.enc=true;viewed=addr;LOG.push(`14:16:10.001 INFO  connect(${d.n})`);go({p:'dev',a:addr});say(`${d.n} に接続しました`);log()},500);return}
+ if(act==='disc'){d.conn=false;say('切断しました');render();return}
+ if(act==='notify'){for(const s of svcs)for(const c of s.c)if(c.n===t.dataset.ch)c.nt=!c.nt;render();return}
+ if(act==='read'){say('読み取りました');return}
+ if(act==='write'){if(t.dataset.ch==='device_label'){LOG.push('<span class="e">14:16:12.500 ERROR write(device_label) → ATT 0x0F Insufficient Encryption</span>');log();$('#logdot').hidden=$('#drawer').classList.contains('open');say('device_label: 書き込めませんでした（ATT 0x0F Insufficient Encryption）')}else say(t.dataset.ch+': 書き込みました');return}
+ if(act==='ota'){otaStep=0;render();clearInterval(otaTimer);otaTimer=setInterval(()=>{otaStep++;say(otaStep<5?`OTA: ${STEPS[otaStep]}中…`:'OTA: 0.9.0 に更新されました',otaStep<5);render();if(otaStep>=5)clearInterval(otaTimer)},900);return}
+ if(rowEl){viewed=addr;tab='diag';go({p:'dev',a:addr})}});
+$('#q').addEventListener('input',e=>{q=e.target.value.toLowerCase();const pos=e.target.selectionStart;render();e.target.focus();e.target.setSelectionRange(pos,pos)});
+function scan(){scanning=true;render();say('スキャン中…',true);setTimeout(()=>{scanning=false;say(`${devs.length} 台のデバイスが見つかりました`);render()},700)}
+$('#r-home').onclick=()=>go({p:'index'});
+$('#r-dev').onclick=()=>{if(viewed)go({p:'dev',a:viewed})};
+$('#r-log').onclick=()=>{const o=$('#drawer').classList.toggle('open');$('#r-log').classList.toggle('on',o);if(o)$('#logdot').hidden=true};
+$('#r-rep').onclick=()=>rep.showModal();
+const THEMES=[null,'light','dark'];let th=0;$('#r-theme').onclick=()=>{th=(th+1)%3;THEMES[th]?document.documentElement.dataset.theme=THEMES[th]:delete document.documentElement.dataset.theme;draw()};
+function log(){$('#log').innerHTML=LOG.join('\n');$('#log').scrollTop=1e9}
+$('#grip').onmousedown=e=>{e.preventDefault();const y0=e.clientY,h0=$('#drawer').offsetHeight;
+ const mv=ev=>{const h=Math.max(90,Math.min(innerHeight*.7,h0+y0-ev.clientY));$('#drawer').style.height=h+'px';document.documentElement.style.setProperty('--dh',h+'px')};
+ const up=()=>{removeEventListener('mousemove',mv);removeEventListener('mouseup',up)};addEventListener('mousemove',mv);addEventListener('mouseup',up)};
+addEventListener('resize',draw);
+log();render();say('XIAO-A に接続しました');
+</script>
+</body>
+</html>
