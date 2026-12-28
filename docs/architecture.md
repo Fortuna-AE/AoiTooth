@@ -51,7 +51,7 @@ ble-diag-console/
 │   │   ├── motion.py                  # OS の「動きを減らす」設定の読み取り
 │   │   └── resources.py               # importlib.resources で同梱プロファイルを読む
 │   ├── ui/
-│   │   ├── gui/                       # app.py（qasync 起動）/ main_window / device_list / characteristic_table / charts / log_pane / report_dialog / *_view
+│   │   ├── gui/                       # app.py（qasync 起動）/ main_window / device_list / characteristic_table / charts / log_pane / report_dialog / theme / *_view
 │   │   └── cli/main.py               # 同じユースケースを呼び出す薄い CLI（未実装）
 │   ├── resources/profiles/
 │   │   └── xiao-esp32c3.yml           # パッケージデータとして同梱
@@ -104,7 +104,7 @@ ble-diag-console/
 - `infrastructure/display_preferences.py`: 時刻表示の設定（時刻、接続からの経過）と、BLE ログの表示レベルを `QSettings` で記憶する。時刻表示の設定は BLE ログとグラフの拡大表示の目盛りで共通であり、一方で変えると他方も追従する。
 - `infrastructure/motion.py`: OS の「動きを減らす」設定を読む。Qt にはこの設定を読む API が無いため、macOS は `defaults` コマンド、Windows は `SystemParametersInfo` で読む。読めなければ「減らさない」として扱う。
 - `infrastructure/resources.py`: `importlib.resources` 経由で同梱プロファイル（`resources/profiles/`）にアクセスする。パッケージデータとして配置しているため .dmg / .msi にそのまま含まれる。
-- `ui/gui/`: PySide6 + `qasync`。ビューは presenter にバインドするだけで、ユースケースを直接呼ばない。`main_window.py` は左に `device_list.py` のデバイス一覧、右に表示中のデバイスの画面、その下に `log_pane.py` の BLE ログを置き、ステータスバーに BLE ログの表示・非表示と「不具合報告…」のボタンを置く。「不具合報告…」は `report_dialog.py` を開く。右側の画面は、未接続のデバイスでは `advertisement_view.py`、セッションを持つデバイスでは `device_view.py` である。`DeviceView` はデバイスごとに 1 つ作り、タブと入力内容を保持したまま切り替える。タブは Diagnostics と OTA の 2 つで、Diagnostics タブには、上から記録の操作、`charts.py` の推移グラフ、`characteristic_table.py` の Characteristic 表を置く。グラフは `QPainter` で描き、押すと接続開始からの拡大表示に切り替える。表の行は、再接続しても構成が同じであれば作り直さず、入力中の値を保持する。
+- `ui/gui/`: PySide6 + `qasync`。ビューは presenter にバインドするだけで、ユースケースを直接呼ばない。`main_window.py` は左に `device_list.py` のデバイス一覧、右に表示中のデバイスの画面、その下に `log_pane.py` の BLE ログを置き、ステータスバーに BLE ログの表示・非表示と「不具合報告…」のボタンを置く。「不具合報告…」は `report_dialog.py` を開く。配色は `theme.py` に集め、試作の配色をライトとダークの組で持つ。各ビューは色を直接書かず、`theme.style` でスタイルシートを組み立て方ごと登録する。OS の外観が切り替わると、登録したスタイルシートを組み立て直す（`REQ-UI-006`）。右側の画面は、未接続のデバイスでは `advertisement_view.py`、セッションを持つデバイスでは `device_view.py` である。`DeviceView` はデバイスごとに 1 つ作り、タブと入力内容を保持したまま切り替える。タブは Diagnostics と OTA の 2 つで、Diagnostics タブには、上から記録の操作、`charts.py` の推移グラフ、`characteristic_table.py` の Characteristic 表を置く。グラフは `QPainter` で描き、押すと接続開始からの拡大表示に切り替える。表の行は、再接続しても構成が同じであれば作り直さず、入力中の値を保持する。
 - `ui/cli/main.py`: 同じユースケースを呼び出す薄い CLI。Qt を必要とせず、実機スモークを実行できる。**未実装**（2026-12-08 時点）。
 - `__main__.py`: composition root。`container` を構築し、UI を起動するだけ。
 
