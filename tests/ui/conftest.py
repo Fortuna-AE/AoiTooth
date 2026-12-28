@@ -3,7 +3,8 @@
 Every test gets its own window, Container and qasync event loop. Settings and files
 go to the test's ``tmp_path``, never to the user's. An exception raised inside a Qt
 slot or an asyncio task fails the test instead of only being printed. These tests
-carry the ``gui`` marker: CI runs ``pytest -m "not gui"``.
+carry the ``gui`` marker; CI leaves this directory out with
+``pytest -m "not gui" --ignore=tests/ui``.
 """
 
 import asyncio

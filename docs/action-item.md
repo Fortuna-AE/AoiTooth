@@ -22,7 +22,7 @@
 
 | 項目 | 内容 | 現状 |
 | --- | --- | --- |
-| CI の結果確認 | 2026-12-08 の `main` への push で起動した CI が、GUI（PySide6）を含む状態で緑になったかを確認する | **未確認**（`gh` CLI を使用できない環境のため） |
+| CI の結果確認 | `main` への push で起動する CI が緑になるかを確認する | `v0.9.0` までは緑。`tests/ui/` を加えた `v0.9.1` 以降は、テストを集める段階で失敗していた（`v0.10.2` で確認、2026-12-28）。`--ignore=tests/ui` で直し、CI を `develop` への push でも動くようにした。緑になるかは**未確認** |
 | GitHub のリポジトリ名の変更 | アプリ名を AoiTooth に改めた（[docs/design-decisions.md](design-decisions.md) の「位置づけ」）。GitHub のリポジトリ `Fortuna-AE/ble-diag-console` の名前も合わせて変える。GitHub は旧 URL から新しい URL へ転送する | 未実施（GitHub 側の操作） |
 | 着手順 (6): Briefcase パッケージング | 署名の無い .dmg / .msi をタグの push で作り、GitHub Releases に公開する。[docs/packaging.md](packaging.md) を参照 | `v0.10.1` で、署名の無い .dmg / .msi を添付した Release を公開した（`v0.10.0` は Windows の処理の失敗で公開できなかった）。Windows では、スマート アプリ コントロールをオフにして起動できた。macOS で「このまま開く」から開けるかは**未確認**（2026-12-28 時点） |
 | 配布物の署名 | macOS の Developer ID 署名と notarize、Windows の Authenticode 署名（Azure Trusted Signing など）。Windows のスマート アプリ コントロールは署名の無いアプリを例外なく止める | 未着手（当面は署名なしで配る） |
@@ -34,6 +34,6 @@
 
 | 事項 | 現状の扱い |
 | --- | --- |
-| CI で GUI を起動するか | CI は GUI を起動しない（安全側）。`tests/ui/` の GUI テストには `gui` の印を付け、CI は `pytest -m "not gui"` で除く（2026-12-28）。ubuntu-latest で PySide6 を offscreen で起動できるかは未検証。CI の結果を確認するときに、GUI テストも CI で実行するかを決める |
+| CI で GUI を起動するか | CI は GUI を起動しない（安全側）。`tests/ui/` の GUI テストには `gui` の印を付け、CI は `pytest -m "not gui" --ignore=tests/ui` で除く（2026-12-28）。ubuntu-latest には QtWidgets が必要とする `libEGL.so.1` が無く、`tests/ui/` を集めるだけで失敗した。GUI テストも CI で実行するなら、`libegl1` などを入れて offscreen で起動できるかを確かめる |
 | firmware リポジトリへの記録 | firmware リポジトリの `docs/action-items.md` に、この PC ツールの構想を記録するか未定 |
 | コミットメッセージ規約 | firmware と同じ `:: type(scope) 概要 ::` にするか未定。これまでは Conventional Commits 風（`feat(core) ...`）で行っている |

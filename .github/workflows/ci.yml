@@ -2,7 +2,8 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # develop too, so a breakage shows before it reaches a release.
+    branches: [main, develop]
   pull_request:
 
 jobs:
@@ -32,4 +33,7 @@ jobs:
 
       - name: Tests
         # tests/ui/ drives the Qt window; CI starts no GUI (docs/action-item.md).
-        run: pytest -m "not gui"
+        # -m deselects only after collection, and collecting tests/ui/ imports
+        # QtWidgets, which needs libEGL that the Ubuntu runner lacks; skip the
+        # directory outright.
+        run: pytest -m "not gui" --ignore=tests/ui

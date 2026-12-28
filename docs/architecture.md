@@ -135,4 +135,4 @@ AoiTooth/
 | `adapters/bleak_transport.py` | 実機・手動。ATT エラーの変換のみ、bleak の例外を送出する代役のクライアントでユニットテストする。 |
 | `ui/` | `tests/ui/` で、offscreen の Qt に `MainWindow` を実際に組み立て、フェイクのスキャナと transport を接続して操作する。テストごとに新しいウィンドウとイベントループを作り、設定と記録の保存先はテストの一時ディレクトリに向ける。Qt の slot や asyncio のタスクの中で起きた例外も失敗として扱う。見た目（色の付き方、配置）は手動で確認する。 |
 
-　`tests/` は `src/` の層構成をミラーする。`tests/ui/` のテストには `gui` の印を付ける。CI は GUI を起動しないため、`pytest -m "not gui"` で印の付いたテストを除いて実行する。手元の `pytest` は全てを実行する。
+　`tests/` は `src/` の層構成をミラーする。`tests/ui/` のテストには `gui` の印を付ける。CI は GUI を起動しないため、`pytest -m "not gui" --ignore=tests/ui` で `tests/ui/` を除いて実行する。印だけでは足りない。`-m` はテストを集めた後に除くため、集める段階で `tests/ui/` が QtWidgets を読み込み、Ubuntu のランナーに無い `libEGL.so.1` を探して失敗する。手元の `pytest` は全てを実行する。

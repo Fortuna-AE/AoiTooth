@@ -115,7 +115,7 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
-markers = ["gui: drives the Qt window offscreen; CI runs pytest -m 'not gui'"]
+markers = ["gui: drives the Qt window offscreen; CI runs pytest -m 'not gui' --ignore=tests/ui"]
 # qasync still calls asyncio.iscoroutinefunction, deprecated in Python 3.14.
 filterwarnings = ["ignore:'asyncio.iscoroutinefunction' is deprecated:DeprecationWarning:qasync"]
 
