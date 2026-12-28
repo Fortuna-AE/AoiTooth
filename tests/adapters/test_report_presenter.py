@@ -14,7 +14,7 @@ from ble_diag_console.adapters.presenters.report_presenter import (
 )
 from ble_diag_console.application.ble_log import BleLog
 from ble_diag_console.application.devices import DeviceEntry
-from ble_diag_console.application.ota import OtaRecord, StepState
+from ble_diag_console.application.ota import FlowState, OtaRecord
 from ble_diag_console.application.ports import (
     DiscoveredCharacteristic,
     DiscoveredDevice,
@@ -137,16 +137,19 @@ def test_without_a_device_only_the_scan_log_goes_in(profile):
 
 
 def test_the_last_ota_lists_its_steps(profile):
-    ota = OtaRecord("fw.bin", 1024, T0)
-    ota.steps[0].state = StepState.OK
-    ota.steps[1].state, ota.steps[1].note = StepState.NG, "ATT 0x0F"
-    ota.result = "ATT 0x0F"
+    ota = OtaRecord("fw.bin", 1024, T0, expected="1.3.0", before="1.2.0")
+    ota.ok(0, "1,024 B")
+    ota.ng(1, "ota_status state=3")
+    ota.skip_rest(1)
+    ota.state, ota.message = FlowState.ERROR, "デバイス側の検証に失敗しました"
     presenter, _ = setup(profile, {"AA": Session(Phase.CONNECTED)}, ota)
 
     md = presenter.report_md("AA", "")
 
     assert "## 直近の OTA" in md
     assert "- ファイル: fw.bin（1,024 B）" in md
-    assert "- [OK] ota_status を購読" in md
-    assert "- [NG] 開始（ota_control START）: ATT 0x0F" in md
-    assert "- [--] 転送（ota_data）" in md
+    assert "- 期待するバージョン: 1.3.0" in md
+    assert "- 結果: 失敗。デバイス側の検証に失敗しました" in md
+    assert "- [OK] 転送: 1,024 B" in md
+    assert "- [NG] デバイス側の検証: ota_status state=3" in md
+    assert "- [NG] バージョン確認: 未実施" in md

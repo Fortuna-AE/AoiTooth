@@ -64,3 +64,35 @@ def test_decode_status_rejects_wrong_length():
 def test_decode_status_rejects_unknown_state():
     with pytest.raises(OtaError):
         decode_status(b"\x09\x00\x00\x00\x00")
+
+
+def _image(version: bytes, magic: int = 0xABCD5432) -> bytes:
+    head = bytearray(0x60)
+    head[0x20:0x24] = magic.to_bytes(4, "little")
+    head[0x30 : 0x30 + len(version)] = version
+    return bytes(head) + b"\xff" * 100
+
+
+def test_image_version_reads_esp_app_desc():  # REQ-OTA-002
+    from ble_diag_console.domain.ota import image_version
+
+    assert image_version(_image(b"1.3.0")) == "1.3.0"
+    assert image_version(_image(b"1.3.0", magic=0)) is None
+    assert image_version(b"\x00" * 10) is None
+    assert image_version(_image(b"")) is None
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "expected", "result"),
+    [
+        ("1.2.0", "1.3.0", "1.3.0", "matched"),
+        ("1.2.0", "1.3.0", None, "changed"),
+        ("1.2.0", "1.2.0", "1.3.0", "unchanged"),
+        ("1.2.0", "1.2.0", None, "unchanged"),
+        ("1.2.0", "1.4.0", "1.3.0", "unexpected"),
+    ],
+)
+def test_check_version(before, after, expected, result):  # REQ-OTA-007
+    from ble_diag_console.domain.ota import check_version
+
+    assert check_version(before, after, expected).value == result

@@ -337,3 +337,19 @@ def test_link_loss_reconnects_and_giving_up_is_an_error(profile):
         (Level.INFO, "自動再接続 3/3"),
         (Level.ERROR, "→ 3 回試しましたが再接続できませんでした"),
     ]
+
+
+def test_the_ota_reboot_is_not_logged_as_a_link_loss(profile):
+    from ble_diag_console.domain.session import SessionState
+
+    m = setup_manager(profile)
+    connected = SessionState().user_connect().connect_done(secure=True)
+    running = connected.start_ota()
+    m._notify("AA", connected)
+    m._notify("AA", running)
+    m._notify("AA", running.ota_reboot_starts())
+    m._notify("AA", running.ota_reboot_starts().ota_reboot_lost())
+
+    lines = texts(m.log, "AA", Level.INFO)
+    assert lines[-1] == "→ OTA が完了したため、デバイスが再起動します（切断）"
+    assert not any("自動再接続" in t or "再接続できませんでした" in t for t in lines)

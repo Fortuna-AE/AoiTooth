@@ -134,6 +134,13 @@ module session {
     subOta' = if (otaAddedSub) prefOta else subOta, prefOta' = prefOta, otaAddedSub' = false,
     lastAction' = "otaVerifyFailed",
   }
+  // 「Cancel」 or a refused Write ends the transfer while the link stays up.
+  action otaAborted = all {
+    ota == OtaRunning, phase == Connected,
+    phase' = phase, secure' = secure, attempts' = attempts, ota' = OtaNone,
+    subOta' = if (otaAddedSub) prefOta else subOta, prefOta' = prefOta, otaAddedSub' = false,
+    lastAction' = "otaAborted",
+  }
   action otaRebootStarts = all {
     ota == OtaRunning, phase == Connected,
     phase' = Reconnecting, secure' = false, attempts' = 0, ota' = OtaRebooting,
@@ -160,7 +167,7 @@ module session {
   action step = any {
     userConnect, userDisconnect, userReconnect, userReadProbe, userToggleOtaNotify, userStartOta,
     connectDone, connectFailed, linkLost, reconnectOk, reconnectFailed,
-    otaVerifyFailed, otaRebootStarts, otaRebootFound, otaRebootLost,
+    otaVerifyFailed, otaAborted, otaRebootStarts, otaRebootFound, otaRebootLost,
   }
 
   // ---- properties ----

@@ -261,3 +261,18 @@ def test_shutdown_drops_every_link(profile):
     m = asyncio.run(scenario())
     assert not any(t.connected for t in FakeTransport.instances)
     assert m.session("AA") is None
+
+
+def test_wait_advertisement_hears_the_device_or_times_out(profile):  # REQ-OTA-006
+    m = manager(profile, [A])
+
+    async def scenario():
+        await m.scan()
+        waiting = asyncio.ensure_future(m.wait_advertisement("AA", 1.0))
+        await asyncio.sleep(0)
+        m.fake_scanner.callback(A)
+        found = await waiting
+        missed = await m.wait_advertisement("AA", 0.01)
+        return found, missed
+
+    assert asyncio.run(scenario()) == (True, False)

@@ -210,7 +210,9 @@ class ReportPresenter:
             "",
             f"- ファイル: {ota.file}（{ota.size:,} B）",
             f"- 開始: {ota.started_at.isoformat(timespec='seconds')}",
-            f"- 結果: {ota.result}",
+            f"- 期待するバージョン: {ota.expected or '不明'}",
+            f"- OTA 前の firmware_version: {ota.before or '不明'}",
+            f"- 結果: {ota.state.value}{f'。{ota.message}' if ota.message else ''}",
             "",
         ]
         for step in ota.steps:
