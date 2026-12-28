@@ -1,4 +1,4 @@
-# ble-diag-console
+# AoiTooth
 
 　プロファイル駆動の BLE 診断・OTA コンソール。機械可読な GATT プロファイル 1 ファイルを入力に、
 スキャン / 接続 / ペアリング / 診断 / 設定書き込み / BLE-OTA を行う。XIAO ESP32 系 firmware
@@ -27,7 +27,7 @@ ruff check .
 ruff format --check .
 python scripts/check_architecture.py   # アーキテクチャ境界の検査
 pytest                                 # GUI テスト（tests/ui/、offscreen）を含む
-python -m ble_diag_console             # GUI 起動（実機に接続して使用する）
+python -m aoitooth                     # GUI 起動（実機に接続して使用する）
 ```
 
 　Python 3.14 以上が必要。

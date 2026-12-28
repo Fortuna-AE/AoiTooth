@@ -1,6 +1,6 @@
 # アーキテクチャ
 
-　`ble-diag-console` は、機械可読な GATT プロファイルを入力として動作する、デバイス非依存の BLE 診断・OTA クライアントである。プロファイルが唯一の特化要素であり、同梱する XIAO ESP32 系のプロファイルはその一例にすぎない。
+　AoiTooth は、機械可読な GATT プロファイルを入力として動作する、デバイス非依存の BLE 診断・OTA クライアントである。プロファイルが唯一の特化要素であり、同梱する XIAO ESP32 系のプロファイルはその一例にすぎない。
 
 　構成方針はクリーンアーキテクチャに従う。ソースコードの依存は常に内側（ドメイン）へ向き、内側のリングは外側のリング（フレームワーク・I/O）を一切知らない。
 
@@ -8,20 +8,20 @@
 
 | CA リング | ディレクトリ | 中身 | 依存してよい先 |
 | --- | --- | --- | --- |
-| Entities | `src/ble_diag_console/domain/` | GATT プロファイルのドメインモデル、値型の純粋な encode/decode、OTA 状態機械、ドメインエラー | 標準ライブラリのみ |
-| Use Cases | `src/ble_diag_console/application/` | ユースケースとポート（抽象インターフェース） | `domain/` |
-| Interface Adapters | `src/ble_diag_console/adapters/` | codec、YAML プロファイルリポジトリ、bleak トランスポート、presenter（Qt 非依存の ViewModel） | `application/`, `domain/` |
-| Frameworks & Drivers | `src/ble_diag_console/ui/`, `src/ble_diag_console/infrastructure/` | PySide6 + qasync、CLI、`importlib.resources`、DI 配線、composition root | 全リング（内向き） |
+| Entities | `src/aoitooth/domain/` | GATT プロファイルのドメインモデル、値型の純粋な encode/decode、OTA 状態機械、ドメインエラー | 標準ライブラリのみ |
+| Use Cases | `src/aoitooth/application/` | ユースケースとポート（抽象インターフェース） | `domain/` |
+| Interface Adapters | `src/aoitooth/adapters/` | codec、YAML プロファイルリポジトリ、bleak トランスポート、presenter（Qt 非依存の ViewModel） | `application/`, `domain/` |
+| Frameworks & Drivers | `src/aoitooth/ui/`, `src/aoitooth/infrastructure/` | PySide6 + qasync、CLI、`importlib.resources`、DI 配線、composition root | 全リング（内向き） |
 
 ## ディレクトリ構成
 
 ```
-ble-diag-console/
+AoiTooth/
 ├── docs/                              # 設計・仕様文書（本ディレクトリ）
 │   └── 20-requirements/               # 要求仕様と、接続セッションの Quint モデル（formal/）
 ├── prototype/behavior/index.html      # 振る舞い検証用の試作（単一 HTML、偽デバイスで動く）
 ├── pyproject.toml                     # 依存 + Briefcase 設定
-├── src/ble_diag_console/
+├── src/aoitooth/
 │   ├── domain/
 │   │   ├── profile.py                 # Profile / Service / Characteristic / AccessRequirement
 │   │   ├── value_types.py             # 「signed 16bit・0.01℃ 単位」等の純粋な encode/decode
@@ -49,6 +49,7 @@ ble-diag-console/
 │   │   ├── container.py               # 依存の配線（DI）
 │   │   ├── notify_preferences.py      # Notify の ON/OFF の記憶（QSettings）
 │   │   ├── display_preferences.py     # 時刻表示と BLE ログのレベルの記憶（QSettings）
+│   │   ├── legacy_settings.py         # 改名前（ble-diag-console）の設定の引き継ぎ
 │   │   ├── motion.py                  # OS の「動きを減らす」設定の読み取り
 │   │   └── resources.py               # importlib.resources で同梱プロファイルを読む
 │   ├── ui/
@@ -105,6 +106,7 @@ ble-diag-console/
 - `infrastructure/container.py`: すべての依存を組み立てる。ポートに具体アダプタを結線し、ユースケースと presenter を生成する。Characteristic 表と OTA の presenter は、デバイスのアドレスを受け取り、そのセッションの `NotifyHub` から得た transport で作る。OTA の presenter はセッションごとに 1 つで、再起動と再接続を挟んでも結果を保つ。OTA の手順には、そのデバイスの BLE ログへの出力先と、直近の OTA の記録の保存先を渡す。
 - `infrastructure/notify_preferences.py`: `NotifyPreferencesPort` を `QSettings` で実装する。記憶はプロファイル単位で、キーは characteristic 名（プロファイルに無いものは UUID）である。
 - `infrastructure/display_preferences.py`: 時刻表示の設定（時刻、接続からの経過）と、BLE ログの表示レベルを `QSettings` で記憶する。時刻表示の設定は BLE ログとグラフの拡大表示の目盛りで共通であり、一方で変えると他方も追従する。
+- `infrastructure/legacy_settings.py`: 改名前の名前 `ble-diag-console` で保存した設定を、起動時に新しい保存先 `AoiTooth` へ写す。新しい保存先が空のときだけ写すため、改名後に変えた設定を古い値で上書きしない。古い設定は消さない。
 - `infrastructure/motion.py`: OS の「動きを減らす」設定を読む。Qt にはこの設定を読む API が無いため、macOS は `defaults` コマンド、Windows は `SystemParametersInfo` で読む。読めなければ「減らさない」として扱う。
 - `infrastructure/resources.py`: `importlib.resources` 経由で同梱プロファイル（`resources/profiles/`）にアクセスする。パッケージデータとして配置しているため .dmg / .msi にそのまま含まれる。
 - `ui/gui/`: PySide6 + `qasync`。ビューは presenter にバインドするだけで、ユースケースを直接呼ばない。`main_window.py` は左端に `shell.py` のアイコン列、その右の上端にパンくずの欄、中央にページ、下に `log_pane.py` の BLE ログを置く。ページは `device_list.py` のデバイス一覧と、表示中のデバイスのページの 2 種類で、どちらを出すかは `screen_presenter.py` が決める。`shell.py` には、アイコン列、パンくずの欄、折りたたみ式のグループ、ページの見出し、直前の操作の結果を示すバッジをまとめる。アイコン列の「不具合報告…」は `report_dialog.py` を開く。配色は `theme.py` に集め、試作の配色をライトとダークの組で持つ。各ビューは色を直接書かず、`theme.style` でスタイルシートを組み立て方ごと登録する。OS の外観が切り替わると、登録したスタイルシートを組み立て直す（`REQ-UI-006`）。デバイスのページの見出しの下は、未接続のデバイスでは `advertisement_view.py`、セッションを持つデバイスでは `device_view.py` である。`DeviceView` はデバイスごとに 1 つ作り、タブと入力内容を保持したまま切り替える。タブは Diagnostics と OTA の 2 つで、Diagnostics タブには、上から記録の操作、`charts.py` の推移グラフ、`characteristic_table.py` の Characteristic 表を置く。グラフは `QPainter` で描き、押すと接続開始からの拡大表示に切り替える。表の行は、再接続しても構成が同じであれば作り直さず、入力中の値を保持する。

@@ -23,6 +23,8 @@
 | 項目 | 内容 | 現状 |
 | --- | --- | --- |
 | CI の結果確認 | 2026-12-08 の `main` への push で起動した CI が、GUI（PySide6）を含む状態で緑になったかを確認する | **未確認**（`gh` CLI を使用できない環境のため） |
+| GitHub のリポジトリ名の変更 | アプリ名を AoiTooth に改めた（[docs/design-decisions.md](design-decisions.md) の「位置づけ」）。GitHub のリポジトリ `Fortuna-AE/ble-diag-console` の名前も合わせて変える。GitHub は旧 URL から新しい URL へ転送する | 未実施（GitHub 側の操作） |
+| デスクトップのアイコン | ウィンドウ、.app、.msi に表示するアイコンを作る。案を並べて選ぶ | 未着手 |
 | 着手順 (6): Briefcase パッケージング | .dmg / .msi の生成、署名・notarize。[docs/packaging.md](packaging.md) を参照 | 未着手 |
 | プロファイルの firmware 側への移管 | 機械可読 GATT プロファイルを firmware リポジトリに置き、`vX.Y.Z` ごとにリリース成果物へ添付する。できたら `resources/profiles/xiao-esp32c3.yml` の手書きをそれに置き換える（vendor する） | 未着手（このリポジトリの外の作業） |
 
