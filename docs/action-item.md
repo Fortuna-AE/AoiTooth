@@ -1,6 +1,6 @@
 # アクションアイテム
 
-　次に行うことと、まだ決めていないことの一覧（2026-12-28 時点）。実装済みの範囲は [README.md](../README.md) の「状態」、設計の根拠と既知の制約は [docs/design-decisions.md](design-decisions.md) を参照。完了した項目はこの文書から消す。
+　次に行うことと、まだ決めていないことの一覧（2026-12-28 時点）。実装済みの範囲は [docs/40-development/development.md](40-development/development.md) の「実装の状態」、設計の根拠と既知の制約は [docs/design-decisions.md](design-decisions.md) を参照。完了した項目はこの文書から消す。
 
 ## 要求仕様への追従
 
@@ -23,7 +23,9 @@
 | 項目 | 内容 | 現状 |
 | --- | --- | --- |
 | CI の結果確認 | 2026-12-08 の `main` への push で起動した CI が、GUI（PySide6）を含む状態で緑になったかを確認する | **未確認**（`gh` CLI を使用できない環境のため） |
-| 着手順 (6): Briefcase パッケージング | .dmg / .msi の生成、署名・notarize。[docs/packaging.md](packaging.md) を参照 | 未着手 |
+| GitHub のリポジトリ名の変更 | アプリ名を AoiTooth に改めた（[docs/design-decisions.md](design-decisions.md) の「位置づけ」）。GitHub のリポジトリ `Fortuna-AE/ble-diag-console` の名前も合わせて変える。GitHub は旧 URL から新しい URL へ転送する | 未実施（GitHub 側の操作） |
+| 着手順 (6): Briefcase パッケージング | 署名の無い .dmg / .msi をタグの push で作り、GitHub Releases に公開する。[docs/packaging.md](packaging.md) を参照 | 手元の macOS で `.dmg` の作成と起動まで確認済み。GitHub Actions での実行と Windows の `.msi` は**未確認**（2026-12-28 時点） |
+| 配布物の署名 | macOS の Developer ID 署名と notarize、Windows の Authenticode 署名 | 未着手（当面は署名なしで配る） |
 | プロファイルの firmware 側への移管 | 機械可読 GATT プロファイルを firmware リポジトリに置き、`vX.Y.Z` ごとにリリース成果物へ添付する。できたら `resources/profiles/xiao-esp32c3.yml` の手書きをそれに置き換える（vendor する） | 未着手（このリポジトリの外の作業） |
 
 ## まだ決めていないこと

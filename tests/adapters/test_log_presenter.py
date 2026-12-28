@@ -3,15 +3,15 @@ copy and save (REQ-LOG-006) and the report's full log (REQ-RPT-002)."""
 
 from datetime import datetime, timedelta
 
-from ble_diag_console.adapters.presenters.log_presenter import (
+from aoitooth.adapters.presenters.log_presenter import (
     FOLLOW,
     LogPresenter,
     stamp,
 )
-from ble_diag_console.adapters.presenters.recording_presenter import TimeAxis
-from ble_diag_console.application.ble_log import COMMON, BleLog, Level
-from ble_diag_console.application.devices import DeviceEntry
-from ble_diag_console.application.ports import DiscoveredDevice
+from aoitooth.adapters.presenters.recording_presenter import TimeAxis
+from aoitooth.application.ble_log import COMMON, BleLog, Level
+from aoitooth.application.devices import DeviceEntry
+from aoitooth.application.ports import DiscoveredDevice
 
 T0 = datetime(2026, 12, 28, 9, 0, 0)
 

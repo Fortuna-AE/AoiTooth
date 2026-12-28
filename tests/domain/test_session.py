@@ -9,8 +9,8 @@ import random
 
 import pytest
 
-from ble_diag_console.domain.errors import InvalidTransitionError
-from ble_diag_console.domain.session import MAX_RETRY, OtaPhase, Phase, SessionState
+from aoitooth.domain.errors import InvalidTransitionError
+from aoitooth.domain.session import MAX_RETRY, OtaPhase, Phase, SessionState
 
 
 def connected(*, secure: bool = True, pref: bool = False) -> SessionState:

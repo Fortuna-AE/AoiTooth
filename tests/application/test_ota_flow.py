@@ -5,12 +5,12 @@ import asyncio
 
 import pytest
 
-from ble_diag_console.application.connection import ConnectionSession
-from ble_diag_console.application.notify_hub import NotifyHub
-from ble_diag_console.application.ota import FlowState, OtaFlow, StepState
-from ble_diag_console.domain.errors import InvalidTransitionError
-from ble_diag_console.domain.session import OtaPhase, Phase
-from ble_diag_console.infrastructure.resources import bundled_profile_repository
+from aoitooth.application.connection import ConnectionSession
+from aoitooth.application.notify_hub import NotifyHub
+from aoitooth.application.ota import FlowState, OtaFlow, StepState
+from aoitooth.domain.errors import InvalidTransitionError
+from aoitooth.domain.session import OtaPhase, Phase
+from aoitooth.infrastructure.resources import bundled_profile_repository
 
 SUCCESS, ERROR = 2, 3
 

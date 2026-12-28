@@ -1,7 +1,7 @@
 import pytest
 
-from ble_diag_console.domain.errors import OtaError
-from ble_diag_console.domain.ota import (
+from aoitooth.domain.errors import OtaError
+from aoitooth.domain.ota import (
     OtaProgress,
     OtaState,
     build_abort_command,
@@ -74,7 +74,7 @@ def _image(version: bytes, magic: int = 0xABCD5432) -> bytes:
 
 
 def test_image_version_reads_esp_app_desc():  # REQ-OTA-002
-    from ble_diag_console.domain.ota import image_version
+    from aoitooth.domain.ota import image_version
 
     assert image_version(_image(b"1.3.0")) == "1.3.0"
     assert image_version(_image(b"1.3.0", magic=0)) is None
@@ -93,6 +93,6 @@ def test_image_version_reads_esp_app_desc():  # REQ-OTA-002
     ],
 )
 def test_check_version(before, after, expected, result):  # REQ-OTA-007
-    from ble_diag_console.domain.ota import check_version
+    from aoitooth.domain.ota import check_version
 
     assert check_version(before, after, expected).value == result

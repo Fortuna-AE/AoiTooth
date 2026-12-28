@@ -4,7 +4,7 @@ import asyncio
 
 import pytest
 
-from ble_diag_console.adapters.presenters.screen_presenter import Tab
+from aoitooth.adapters.presenters.screen_presenter import Tab
 
 from .conftest import A, Device
 

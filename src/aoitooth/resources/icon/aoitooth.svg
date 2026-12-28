@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- AoiTooth app icon (design C, 2026-12-28): a blue tooth on a white plate, crossed
+       by a pulse line. Drawn on the macOS grid: an 824 px plate with corner radius 185.
+       scripts/make_icons.py makes the PNG, .icns and .ico files from this. -->
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e3e9f4"/>
+    </linearGradient>
+    <linearGradient id="aoi" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3d78ff"/>
+      <stop offset="1" stop-color="#0b3fa8"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#paper)"/>
+  <path fill="url(#aoi)" d="M330 330C330 258 402 238 452 262C490 280 534 280 572 262C622 238 694 258 694 330C694 420 672 470 660 540C648 630 640 742 600 762C565 780 548 722 540 662C534 622 490 622 484 662C476 722 459 780 424 762C384 742 376 630 364 540C352 470 330 420 330 330Z"/>
+  <polyline points="250,452 400,452 446,372 512,560 566,410 600,452 774,452" fill="none" stroke="#ffffff" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+  <polyline points="250,452 330,452" fill="none" stroke="#2457d6" stroke-width="34" stroke-linecap="round"/>
+  <polyline points="694,452 774,452" fill="none" stroke="#2457d6" stroke-width="34" stroke-linecap="round"/>
+</svg>

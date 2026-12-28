@@ -1,8 +1,8 @@
 import pytest
 
-from ble_diag_console.adapters.codec import Codec
-from ble_diag_console.domain.errors import EncodingError, ValueRangeError
-from ble_diag_console.infrastructure.resources import bundled_profile_repository
+from aoitooth.adapters.codec import Codec
+from aoitooth.domain.errors import EncodingError, ValueRangeError
+from aoitooth.infrastructure.resources import bundled_profile_repository
 
 
 @pytest.fixture

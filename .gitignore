@@ -216,3 +216,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Briefcase (build/ and dist/ are ignored above)
+logs/

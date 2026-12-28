@@ -1,6 +1,6 @@
 import asyncio
 
-from ble_diag_console.adapters.presenters.device_presenter import (
+from aoitooth.adapters.presenters.device_presenter import (
     DevicePresenter,
     describe,
     describe_advertisement,
@@ -8,10 +8,10 @@ from ble_diag_console.adapters.presenters.device_presenter import (
     security_text,
     status_text,
 )
-from ble_diag_console.application.devices import DeviceEntry, DeviceManager
-from ble_diag_console.application.ports import DiscoveredDevice
-from ble_diag_console.domain.session import SessionState
-from ble_diag_console.infrastructure.resources import bundled_profile_repository
+from aoitooth.application.devices import DeviceEntry, DeviceManager
+from aoitooth.application.ports import DiscoveredDevice
+from aoitooth.domain.session import SessionState
+from aoitooth.infrastructure.resources import bundled_profile_repository
 
 
 def connected(*, secure=True):

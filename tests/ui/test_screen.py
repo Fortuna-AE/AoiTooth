@@ -7,8 +7,8 @@ from PySide6.QtGui import QKeySequence
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QLineEdit, QStatusBar
 
-from ble_diag_console.application.ports import DiscoveredDevice
-from ble_diag_console.ui.gui import theme
+from aoitooth.application.ports import DiscoveredDevice
+from aoitooth.ui.gui import theme
 
 from .conftest import A, B
 
@@ -34,7 +34,7 @@ def test_opens_on_the_index_with_the_log_under_it(make_gui):
     async def scenario(g):
         w = g.w
         assert w.pages.currentWidget() is w.list_panel
-        assert w.top.text() == "ble-diag-console / デバイス"
+        assert w.top.text() == "AoiTooth / デバイス"
         assert w.findChild(QStatusBar) is None  # the badge replaces it
         assert w.log_pane.isVisible() and w.log_button.isChecked()
         assert "スキャンすると" in w.list_panel._hint.text()
@@ -113,7 +113,7 @@ def test_a_row_opens_the_device_page_on_its_advertisement(make_gui):
         assert w.pages.currentWidget() is w.device_page
         assert w.stack.currentWidget() is w.advertisement_view
         assert w.top.search.text() == ""  # a page change clears the filter
-        assert w.top.text() == "ble-diag-console / デバイス / XIAO-A"
+        assert w.top.text() == "AoiTooth / デバイス / XIAO-A"
         assert w.device_header.title.full_text() == "XIAO-A"
         assert w.device_header.button.text() == "接続"
 
@@ -138,7 +138,7 @@ def test_connecting_from_the_page_heading(make_gui):
         await g.settle(20)
         view = w._views["AA:AA"]
         assert w.stack.currentWidget() is view and view.tab_name() == "Diagnostics"
-        assert w.top.text() == "ble-diag-console / デバイス / XIAO-A · Diagnostics"
+        assert w.top.text() == "AoiTooth / デバイス / XIAO-A · Diagnostics"
         assert "接続中" in w.device_header.sub.text()
         assert w.device_header.button.text() == "切断"
         assert idx.visible_addresses("connected") == ["AA:AA"]
