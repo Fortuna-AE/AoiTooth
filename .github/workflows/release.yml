@@ -1,0 +1,70 @@
+name: Release
+
+# Pushing a tag vX.Y.Z builds the macOS .dmg and the Windows .msi with Briefcase
+# and publishes them as a GitHub Release, with that version's section of
+# docs/60-release/release-notes.md as the body. Neither is signed
+# (docs/packaging.md). Running it by hand builds both and keeps them as workflow
+# artifacts without publishing, to try a build before tagging.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            platform: macOS
+          - os: windows-latest
+            platform: windows
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Check the release notes and the version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: python scripts/release_notes.py "${{ github.ref_name }}"
+
+      - name: Install Briefcase
+        run: |
+          python -m pip install --upgrade pip
+          pip install "briefcase>=0.4.8"
+
+      - name: Build and package (unsigned)
+        run: briefcase package ${{ matrix.platform }} app --adhoc-sign --no-input
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aoitooth-${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          python3 scripts/release_notes.py "$TAG" > notes.md
+          gh release create "$TAG" dist/* --title "AoiTooth ${TAG#v}" --notes-file notes.md --verify-tag

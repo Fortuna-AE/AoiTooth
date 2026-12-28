@@ -9,6 +9,8 @@
 - 自動記録の保存先を `~/Documents/AoiTooth/` に改めた。改名前の記録は `~/Documents/ble-diag-console/` に残る。
 - アプリのアイコンを作り、Dock（macOS）、タスクバーとタイトルバー（Windows）に表示するようにした。
 - 使い方の手引き（[docs/70-operation/user-guide.md](../70-operation/user-guide.md)）を加えた。
+- **最初の配布物を公開する。** macOS 用の `.dmg`（macOS 13 以降、Intel と Apple シリコン）と Windows 用の `.msi` を、署名なしで GitHub Releases に置く。初回の起動で出る警告の越え方は [README.md](../../README.md) の「配布物から」に記す。
+- ライセンスを MIT と定めた。
 
 ## 0.9.1（2026-12-28）
 
