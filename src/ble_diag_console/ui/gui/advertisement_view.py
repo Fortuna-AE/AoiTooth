@@ -5,10 +5,11 @@ only.
 """
 
 from PySide6.QtCore import QPointF, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPen
+from PySide6.QtGui import QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import QFormLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from ...adapters.presenters.device_presenter import AdvertisementViewModel
+from . import theme
 
 # Scale of the RSSI trend; BLE RSSI practically stays within this range.
 _RSSI_FLOOR = -100
@@ -30,7 +31,8 @@ class RssiTrend(QWidget):
     def paintEvent(self, _event: QPaintEvent) -> None:  # Qt override
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.fillRect(self.rect(), QColor("#f5f5f5"))
+        palette = theme.current()
+        painter.fillRect(self.rect(), palette.q("panel"))
         if len(self._samples) < 2:
             return
         w, h, n = self.width(), self.height(), len(self._samples)
@@ -40,7 +42,7 @@ class RssiTrend(QWidget):
             level = (min(max(rssi, _RSSI_FLOOR), _RSSI_CEIL) - _RSSI_FLOOR) / span
             return QPointF(i * (w - 1) / (n - 1), (h - 4) * (1 - level) + 2)
 
-        painter.setPen(QPen(QColor("#1f6feb"), 1.5))
+        painter.setPen(QPen(palette.q("blue"), 1.5))
         points = [point(i, r) for i, r in enumerate(self._samples)]
         for a, b in zip(points, points[1:], strict=False):
             painter.drawLine(a, b)
@@ -64,19 +66,22 @@ class AdvertisementView(QWidget):
         previous.addWidget(self.previous_message)
         previous.addWidget(self.previous_save)
         self.previous.setObjectName("previous")
-        self.previous.setStyleSheet("QWidget#previous { background: #eef4ff; border-radius: 4px; }")
+        theme.style(
+            self.previous,
+            lambda p: f"QWidget#previous {{ background: {p.blue_tint}; border-radius: 4px; }}",
+        )
         self.previous.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         self.previous.hide()
         self._title = QLabel()
         self._title.setStyleSheet("font-size: 16px; font-weight: bold;")
         self._note = QLabel("接続せずに得られる情報（アドバタイズ）")
-        self._note.setStyleSheet("color: #666666;")
+        theme.style(self._note, lambda p: f"color: {p.mute};")
         self._rssi = QLabel()
         self._trend = RssiTrend()
         self._address = QLabel()
         self._address.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self._address_note = QLabel()
-        self._address_note.setStyleSheet("color: #666666; font-size: 11px;")
+        theme.style(self._address_note, lambda p: f"color: {p.mute}; font-size: 11px;")
         self._address_note.setWordWrap(True)
         self._fields = {
             key: QLabel()
@@ -94,6 +99,9 @@ class AdvertisementView(QWidget):
             label.setWordWrap(True)
 
         form = QFormLayout()
+        # macOS centres a form and keeps fields narrow, which cut wrapped text short.
+        form.setFormAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         form.addRow("RSSI", self._rssi)
         form.addRow("直近の推移", self._trend)
         form.addRow("アドレス", self._address)

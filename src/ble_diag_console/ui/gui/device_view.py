@@ -26,9 +26,11 @@ from ...adapters.presenters.device_presenter import DeviceViewModel
 from ...adapters.presenters.ota_presenter import OtaPresenter
 from ...adapters.presenters.recording_presenter import RecordingPresenter, TimeAxis
 from ...adapters.presenters.screen_presenter import Tab
+from . import theme
 from .characteristic_table import CharacteristicTable
 from .charts import ChartsRow, RecordingBar, ZoomView
 from .ota_view import OtaView
+from .theme import Palette
 
 
 class TimeAxisSetting(Protocol):
@@ -39,8 +41,12 @@ class TimeAxisSetting(Protocol):
 # Asks where to save a CSV, given the suggested file name; None = cancelled.
 AskSavePath = Callable[[str], Path | None]
 
-_NOTICE_STYLE = "background: #fff4e5; color: #8a5300; padding: 6px; border-radius: 4px;"
-_ERROR_STYLE = "background: #fdecea; color: #b3261e; padding: 6px; border-radius: 4px;"
+
+def _banner_style(p: Palette, error: bool) -> str:
+    background, color = (p.red_tint, p.red) if error else (p.amber_tint, p.amber)
+    return (
+        f"QLabel {{ background: {background}; color: {color}; padding: 6px; border-radius: 4px; }}"
+    )
 
 
 class DeviceView(QWidget):
@@ -245,12 +251,12 @@ class DeviceView(QWidget):
         await self.ota_view.unbind()
 
     def _show_banner(self, row: DeviceViewModel) -> None:
-        text, style, buttons = "", _NOTICE_STYLE, ()
+        text, error, buttons = "", False, ()
         if row.lost:  # REQ-CON-021
             text = (
                 "再接続できませんでした。電源と距離を確認してください。表示中の値は切断前のものです"
             )
-            style, buttons = _ERROR_STYLE, (self._reconnect_button, self._close_button)
+            error, buttons = True, (self._reconnect_button, self._close_button)
         elif row.reconnecting:  # REQ-CON-022
             text = f"{row.status}。表示中の値は切断前のものです"
         elif row.read_only:  # REQ-CON-012
@@ -260,7 +266,7 @@ class DeviceView(QWidget):
             )
             buttons = (self._retry_button,)
         self._banner_text.setText(text)
-        self._banner.setStyleSheet(f"QLabel {{ {style} }}")
+        theme.style(self._banner, lambda p: _banner_style(p, error))
         for button in (self._retry_button, self._reconnect_button, self._close_button):
             button.setVisible(button in buttons)
         self._banner.setVisible(bool(text))

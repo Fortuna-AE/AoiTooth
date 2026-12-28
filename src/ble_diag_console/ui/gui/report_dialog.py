@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from ...adapters.presenters.report_presenter import ReportPresenter
+from . import theme
 
 AskSavePath = Callable[[str], Path | None]
 
@@ -87,6 +88,6 @@ class ReportDialog(QDialog):
             self.saved_message = self._presenter.save(self._address, self.memo.toPlainText(), path)
         except OSError as exc:
             self.message.setText(f"保存できませんでした: {exc}")
-            self.message.setStyleSheet("color: #b3261e;")
+            theme.style(self.message, lambda p: f"color: {p.red};")
             return
         self.accept()
