@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "aoitooth"
-version = "0.10.1"
+version = "0.10.2"
 description = "Profile-driven BLE diagnostics and OTA console"
 readme = "README.md"
 license = "MIT"
