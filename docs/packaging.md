@@ -30,9 +30,11 @@
 | OS | 配布物の状態 | 初回の起動 |
 | --- | --- | --- |
 | macOS | Briefcase の ad-hoc 署名だけを持つ | Gatekeeper が拒否する。「プライバシーとセキュリティ」の「このまま開く」で開く |
-| Windows | 署名なし | SmartScreen が警告する。「詳細情報」→「実行」で開く |
+| Windows | 署名なし | SmartScreen が警告する。「詳細情報」→「実行」で開く。スマート アプリ コントロールがオンの PC では、インストール後の起動のたびに止められ、オフにするまで起動できない |
 
-　macOS で Gatekeeper が拒否することは、`spctl --assess` で確認した（2026-12-28）。利用者が「このまま開く」で開けるかと、Windows の SmartScreen の表示は、未確認である。
+　macOS で Gatekeeper が拒否することは、`spctl --assess` と、ダウンロードした `.dmg` を開いたときの表示で確認した（2026-12-28）。Windows では、スマート アプリ コントロールがオンの PC で `.msi` のインストールは済み、起動が止められた。スマート アプリ コントロールをオフにすると起動した（2026-12-28）。macOS で「このまま開く」から開けるかは、未確認である。
+
+　スマート アプリ コントロールは、署名の無いアプリを例外なく止める。利用者に PC の保護を弱めてもらうことになるため、Windows の利用者が増える場合は、署名（Azure Trusted Signing など）を優先して検討する。
 
 ## 手元でのビルド
 
@@ -55,6 +57,6 @@ briefcase package macOS app --adhoc-sign --no-input
 
 　タグの版が `pyproject.toml` の版と一致しないとき、又はリリースノートにその版の節が無いときは、`scripts/release_notes.py` が失敗し、配布物を作らずに止まる。公開の前にビルドだけを試すときは、GitHub の Actions の画面から Release のワークフローを手動で実行する。配布物はワークフローの成果物として残り、Release は作られない。
 
-　GitHub Actions では、手動の実行で macOS と Windows のビルドが通った（2026-12-28）。`v0.10.0` のタグの push では、Windows の `scripts/release_notes.py` が失敗した。Windows の Python は標準出力の文字コードが cp1252 であり、日本語のリリースノートを書き出せなかったためである。手動の実行ではタグが無いためこの確認を飛ばしており、失敗に気づかなかった。そこで、スクリプトが UTF-8 で書き出すようにした。公開は `v0.10.1` で行う。Windows の `.msi` を実際にインストールできるかは未確認である。
+　GitHub Actions では、手動の実行で macOS と Windows のビルドが通った（2026-12-28）。`v0.10.0` のタグの push では、Windows の `scripts/release_notes.py` が失敗した。Windows の Python は標準出力の文字コードが cp1252 であり、日本語のリリースノートを書き出せなかったためである。手動の実行ではタグが無いためこの確認を飛ばしており、失敗に気づかなかった。そこで、スクリプトが UTF-8 で書き出すようにした。`v0.10.1` で macOS と Windows の配布物を添付した Release を公開した（2026-12-28）。
 
 　手動の実行でもタグの確認を試すには、手元で `PYTHONIOENCODING=cp1252 python scripts/release_notes.py vX.Y.Z` を実行する。この条件は `tests/test_release_notes.py` でも検査する。
