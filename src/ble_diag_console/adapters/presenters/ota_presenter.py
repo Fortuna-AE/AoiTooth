@@ -37,7 +37,9 @@ class OtaPresenter:
     def request_cancel(self) -> None:
         self._cancelled = True
 
-    async def run(self, image: bytes, on_progress: ProgressCallback) -> OtaProgress:
+    async def run(
+        self, image: bytes, on_progress: ProgressCallback, *, name: str = ""
+    ) -> OtaProgress:
         self._cancelled = False
         self._start_time = time.monotonic()
 
@@ -45,7 +47,7 @@ class OtaPresenter:
             on_progress(self._to_view_model(progress))
 
         return await self._session.run(
-            image, on_progress=handle_progress, is_cancelled=self._is_cancelled
+            image, on_progress=handle_progress, is_cancelled=self._is_cancelled, name=name
         )
 
     def _is_cancelled(self) -> bool:

@@ -7,21 +7,27 @@ every connected device gets its own
 :class:`~ble_diag_console.application.devices.DeviceManager` on connect.
 """
 
+import platform
 from functools import cached_property
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 from ..adapters.bleak_transport import BleakDeviceScanner, BleakTransport
 from ..adapters.codec import Codec
 from ..adapters.presenters.characteristic_presenter import CharacteristicPresenter
 from ..adapters.presenters.device_presenter import DevicePresenter
+from ..adapters.presenters.log_presenter import LogPresenter
 from ..adapters.presenters.ota_presenter import OtaPresenter
 from ..adapters.presenters.recording_presenter import RecordingPresenter
+from ..adapters.presenters.report_presenter import Environment, ReportPresenter
+from ..application.ble_log import BleLog, Level
 from ..application.characteristics import CharacteristicSession
 from ..application.devices import DeviceManager
-from ..application.ota import OtaSession
+from ..application.ota import OtaRecord, OtaSession
 from ..application.ports import BleTransportPort, NotifyPreferencesPort
+from ..domain.errors import BleDiagError
 from ..domain.profile import Profile
-from .display_preferences import QSettingsTimeAxis
+from .display_preferences import QSettingsLogLevel, QSettingsTimeAxis
 from .motion import reduce_motion
 from .notify_preferences import QSettingsNotifyPreferences
 from .resources import bundled_profile_repository
@@ -31,6 +37,7 @@ class Container:
     def __init__(self, profile_name: str = "xiao-esp32c3") -> None:
         self.profile_name = profile_name
         self._profile_repository = bundled_profile_repository()
+        self._last_ota: dict[str, OtaRecord] = {}  # per device, for the bug report
 
     @property
     def profile(self) -> Profile:
@@ -39,7 +46,40 @@ class Container:
     # Built on first use, so __main__ can validate the profile before anything else.
     @cached_property
     def devices(self) -> DeviceManager:
-        return DeviceManager(BleakDeviceScanner(), BleakTransport, self.profile)
+        profile = self.profile
+        codec = Codec(profile)
+
+        def describe(uuid: str, raw: bytes) -> str | None:  # REQ-LOG-003
+            try:
+                return str(codec.decode(profile.characteristic(uuid).name, raw))
+            except BleDiagError:
+                return None
+
+        return DeviceManager(
+            BleakDeviceScanner(), BleakTransport, profile, log=BleLog(), describe=describe
+        )
+
+    @cached_property
+    def log_presenter(self) -> LogPresenter:
+        return LogPresenter(self.devices.log, self.devices)
+
+    @cached_property
+    def report_presenter(self) -> ReportPresenter:
+        try:
+            app = f"ble-diag-console {version('ble-diag-console')}"
+        except PackageNotFoundError:
+            app = "ble-diag-console"
+        return ReportPresenter(
+            self.devices,
+            self.profile,
+            self.log_presenter,
+            environment=Environment(app=app, os=platform.platform()),
+            last_ota=self._last_ota.get,
+        )
+
+    @cached_property
+    def log_level(self) -> QSettingsLogLevel:
+        return QSettingsLogLevel()
 
     @cached_property
     def device_presenter(self) -> DevicePresenter:
@@ -86,7 +126,17 @@ class Container:
     def new_ota_presenter(self, address: str) -> OtaPresenter:
         """Build an OTA presenter for ``address``. One instance is good for one upload
         attempt — call again to retry."""
-        ota_session = OtaSession(self._transport(address), self.profile)
+        log = self.devices.log
+
+        def remember(record: OtaRecord) -> None:
+            self._last_ota[address] = record
+
+        ota_session = OtaSession(
+            self._transport(address),
+            self.profile,
+            log=lambda level, text: log.add(Level(level), text, address),
+            on_record=remember,
+        )
         return OtaPresenter(ota_session)
 
     def _transport(self, address: str) -> BleTransportPort:

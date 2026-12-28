@@ -13,6 +13,7 @@ from ble_diag_console.adapters.presenters.recording_presenter import (
     stats_text,
 )
 from ble_diag_console.adapters.recording_csv import columns, csv_text
+from ble_diag_console.application.ble_log import BleLog
 from ble_diag_console.application.recording import Recorder
 from ble_diag_console.domain.session import Phase, SessionState
 from ble_diag_console.infrastructure.resources import bundled_profile_repository
@@ -30,6 +31,7 @@ class Manager:
 
     def __init__(self, recorder):
         self.recorder = recorder
+        self.log = BleLog(wall_clock=lambda: T0)
         self.entries = []
         self.listeners = []
 
@@ -153,9 +155,6 @@ def test_auto_recording_appends_new_rows_and_stops_on_give_up(profile, tmp_path)
     recorder, recording = recorded(profile, [{"rssi": le(-50, 1, True)}])
     manager = Manager(recorder)
     presenter = RecordingPresenter(manager, profile, directory=tmp_path, now=lambda: T0)
-    messages = []
-    presenter.subscribe_messages(lambda _a, m: messages.append(m))
-
     started = presenter.start_auto("A")
     path = tmp_path / "A_2026-12-28T09-00-00_auto.csv"
     assert started == f"自動記録を開始しました: {path}"
@@ -172,7 +171,10 @@ def test_auto_recording_appends_new_rows_and_stops_on_give_up(profile, tmp_path)
     manager.change("A", Phase.LOST)  # REQ-REC-013
 
     assert not presenter.auto_on("A")
-    assert messages == [f"自動再接続を断念したため、自動記録を停止しました: {path}（1 行）"]
+    assert [e.text for e in manager.log.entries("A")] == [
+        f"自動記録を開始: {path}（ヘッダー行を書き込み）",
+        f"自動再接続を断念したため、自動記録を停止: {path}（1 行）",
+    ]
     lines = path.read_text(encoding="utf-8").splitlines()
     assert lines[0].startswith("elapsed_s,")
     assert lines[1] == "1,2026-12-28T09:00:01,,,,-51,,"
@@ -182,10 +184,8 @@ def test_auto_recording_stops_on_disconnect(profile, tmp_path):
     recorder, _ = recorded(profile, [])
     manager = Manager(recorder)
     presenter = RecordingPresenter(manager, profile, directory=tmp_path, now=lambda: T0)
-    messages = []
-    presenter.subscribe_messages(lambda _a, m: messages.append(m))
     presenter.start_auto("A")
 
     manager.change("A", Phase.IDLE)
 
-    assert messages[0].startswith("自動記録を停止しました: ")
+    assert manager.log.entries("A")[-1].text.startswith("自動記録を停止: ")

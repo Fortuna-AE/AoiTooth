@@ -100,3 +100,54 @@ def test_run_times_out_without_terminal_status(profile):
 
     with pytest.raises(OtaError, match="terminal OTA status"):
         asyncio.run(session.run(b"\x01\x02\x03\x04"))
+
+
+def test_run_records_its_steps_and_logs_its_progress(profile):  # REQ-RPT-002, REQ-LOG-003
+    from ble_diag_console.application.ble_log import Level
+    from ble_diag_console.application.ota import StepState
+
+    transport = FakeTransport()
+    records, lines = [], []
+    session = OtaSession(
+        transport,
+        profile,
+        chunk_size=4,
+        status_timeout=1.0,
+        log=lambda level, text: lines.append((level, text)),
+        on_record=records.append,
+    )
+
+    async def scenario():
+        task = asyncio.ensure_future(session.run(b"\x00" * 10, name="fw.bin"))
+        await asyncio.sleep(0)
+        transport.emit_status(b"\x02\x0a\x00\x00\x00")
+        return await task
+
+    asyncio.run(scenario())
+
+    (record,) = records
+    assert (record.file, record.size, record.result) == ("fw.bin", 10, "SUCCESS")
+    assert [s.state for s in record.steps] == [StepState.OK] * 4
+    assert lines[0] == (Level.INFO, "OTA を開始: fw.bin（10 B）")
+    assert (Level.DEBUG, "ota_data ×3（10 / 10 B、100%）") in lines
+    assert (Level.INFO, "ota_data ×3 送信完了") in lines
+
+
+def test_a_failed_write_marks_the_transfer_step(profile):
+    from ble_diag_console.application.ota import StepState
+
+    transport = FakeTransport(fail_write_at=2)  # START, chunk 1, then chunk 2 fails
+    records = []
+    session = OtaSession(transport, profile, chunk_size=4, on_record=records.append)
+
+    with pytest.raises(ConnectionError):
+        asyncio.run(session.run(b"\x00" * 10))
+
+    steps = records[0].steps
+    assert [s.state for s in steps] == [
+        StepState.OK,
+        StepState.OK,
+        StepState.NG,
+        StepState.PENDING,
+    ]
+    assert steps[2].note == records[0].result == "simulated link loss"

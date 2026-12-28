@@ -8,6 +8,7 @@ arrive in that second is an empty cell.
 """
 
 import math
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -64,6 +65,11 @@ def csv_text(profile: Profile, recording: Recording) -> str:
 
 def file_stamp(when: datetime) -> str:
     return when.strftime("%Y-%m-%dT%H-%M-%S")
+
+
+def file_part(name: str) -> str:
+    """A device name made safe for a file name."""
+    return re.sub(r"[^\w.-]+", "-", name)
 
 
 def _decimals(scale: float | None) -> int:

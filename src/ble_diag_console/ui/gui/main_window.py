@@ -1,8 +1,8 @@
-"""Main window: device list on the left, the viewed device on the right.
+"""Main window: device list on the left, the viewed device on the right, the BLE
+log below them and the status bar at the bottom (REQ-UI-001).
 
 Binds to presenters only — never touches a use case or port directly. Requirement IDs
-refer to ``docs/20-requirements/requirements.md``. The BLE log and the bug-report
-button of REQ-UI-001 / REQ-UI-005 come with the BLE log work.
+refer to ``docs/20-requirements/requirements.md``.
 """
 
 import asyncio
@@ -17,18 +17,22 @@ from PySide6.QtWidgets import (
     QLabel,
     QMainWindow,
     QPushButton,
+    QSplitter,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
 
 from ...adapters.presenters.device_presenter import DeviceViewModel
+from ...adapters.presenters.recording_presenter import TimeAxis
 from ...adapters.presenters.screen_presenter import RightPane, ScreenPresenter
 from ...domain.errors import InvalidTransitionError
 from ...infrastructure.container import Container
 from .advertisement_view import AdvertisementView
 from .device_list import DeviceListPanel
 from .device_view import DeviceView
+from .log_pane import LogPane
+from .report_dialog import ReportDialog
 
 # REQ-UI-002; Qt maps Ctrl to ⌘ on macOS.
 LIST_TOGGLE_KEY = QKeySequence("Ctrl+\\")
@@ -102,14 +106,39 @@ class MainWindow(QMainWindow):
         self._body.addWidget(self.list_panel)
         self._body.addWidget(self._divider)
         self._body.addWidget(right, 1)
-        self.setCentralWidget(self._central)
+
+        # REQ-UI-001: the BLE log spans the width, under the list and the device.
+        self.log_pane = LogPane(
+            container.log_presenter,
+            level=container.log_level,
+            axis=container.time_axis.get(),
+            ask_save_path=lambda name: self.ask_path(name, "BLE ログを保存", "テキスト (*.txt)"),
+        )
+        self.log_pane.axis_changed.connect(container.time_axis.set)
+        container.time_axis.subscribe(self._on_axis)
+        self.splitter = QSplitter(Qt.Orientation.Vertical)
+        self.splitter.addWidget(self._central)
+        self.splitter.addWidget(self.log_pane)
+        self.splitter.setStretchFactor(0, 1)
+        self.splitter.setChildrenCollapsible(False)
+        self.splitter.setSizes([520, 180])
+        self.setCentralWidget(self.splitter)
+
+        # REQ-UI-005: the buttons at the right end of the status bar.
+        self.report_button = QPushButton("不具合報告…")
+        self.report_button.clicked.connect(lambda: self.open_report())
+        self.log_button = QPushButton("ログ")
+        self.log_button.setCheckable(True)
+        self.log_button.setChecked(True)
+        self.log_button.setToolTip("BLE ログの表示・非表示")
+        self.log_button.toggled.connect(self.show_log)
+        self.statusBar().addPermanentWidget(self.report_button)
+        self.statusBar().addPermanentWidget(self.log_button)
 
         QShortcut(LIST_TOGGLE_KEY, self, activated=self.toggle_list)
         self._devices.subscribe(self._on_device_changed)
         self._devices.subscribe_advertisements(self._on_advertisement)
         self._recording.subscribe(self._on_recorded)
-        self._recording.subscribe_messages(self._on_recording_message)
-        self._recording_notes: dict[str, str] = {}
         self.list_panel.set_rows([], self._devices.hint(), scanning=False)
         self._refresh_right()
         self.say("デバイス未接続")
@@ -158,15 +187,12 @@ class MainWindow(QMainWindow):
         self.say(f"{label} に接続しました")
 
     async def disconnect_device(self, address: str) -> None:
-        self._recording_notes.pop(address, None)  # keep only what this disconnect causes
         try:
             await self._devices.disconnect(address)
         except InvalidTransitionError:
             self.say("OTA の間は切断できません")
             return
-        # REQ-REC-013: say that the auto-recording stopped along with the disconnect.
-        note = self._recording_notes.pop(address, "")
-        self.say(f"切断しました。{note}" if note else "切断しました")
+        self.say("切断しました")  # a stopped auto-recording is told by the BLE log
 
     async def reconnect_device(self, address: str) -> None:
         await self._devices.reconnect(address)
@@ -188,12 +214,32 @@ class MainWindow(QMainWindow):
             self._divider.hide()
         self._refresh_right()
 
-    def ask_save_path(self, suggested: str) -> Path | None:
-        """Where to save a CSV; tests replace this to skip the dialog."""
-        path, _ = QFileDialog.getSaveFileName(
-            self, "CSV で保存", str(Path.home() / suggested), "CSV (*.csv)"
-        )
+    def ask_path(self, suggested: str, title: str, kind: str) -> Path | None:
+        """Where to save a file; tests replace this to skip the dialog."""
+        path, _ = QFileDialog.getSaveFileName(self, title, str(Path.home() / suggested), kind)
         return Path(path) if path else None
+
+    def ask_save_path(self, suggested: str) -> Path | None:
+        return self.ask_path(suggested, "CSV で保存", "CSV (*.csv)")
+
+    def show_log(self, visible: bool) -> None:
+        """REQ-UI-005: the BLE log's show / hide button."""
+        self.log_pane.setVisible(visible)
+        if visible:
+            bar = self.log_pane.view.verticalScrollBar()
+            bar.setValue(bar.maximum())
+
+    def open_report(self) -> ReportDialog:
+        """REQ-RPT-001: about the viewed device, connected or not (REQ-RPT-003)."""
+        dialog = ReportDialog(
+            self._container.report_presenter,
+            self._screen.screen.viewed,
+            ask_save_path=lambda name: self.ask_path(name, "不具合報告を保存", "zip (*.zip)"),
+            parent=self,
+        )
+        dialog.accepted.connect(lambda: self.say(dialog.saved_message))
+        dialog.open()
+        return dialog
 
     def _save_previous(self) -> None:
         """REQ-REC-003: save the last connection's recording from the advertisement view."""
@@ -211,9 +257,11 @@ class MainWindow(QMainWindow):
         self.advertisement_view.previous_message.setText(message)
         self.say(message)
 
-    def _on_recording_message(self, address: str, message: str) -> None:
-        self._recording_notes[address] = message
-        self.say(message)
+    def _on_axis(self, axis: TimeAxis) -> None:
+        """REQ-LOG-005: one time display for the BLE log and every enlarged chart."""
+        self.log_pane.set_axis(axis)
+        for view in self._views.values():
+            view.set_axis(axis)
 
     def _on_recorded(self, address: str) -> None:
         view = self._views.get(address)
@@ -285,6 +333,7 @@ class MainWindow(QMainWindow):
 
     def _refresh_right(self) -> None:
         address = self._screen.screen.viewed
+        self.log_pane.set_viewed(address)  # REQ-LOG-004
         row = self._devices.device(address) if address else None
         pane = self._screen.right_pane(has_session=bool(row and row.has_session))
         if pane is RightPane.DEVICE and address in self._views:

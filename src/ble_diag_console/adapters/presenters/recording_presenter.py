@@ -4,7 +4,6 @@
 Requirement IDs refer to ``docs/20-requirements/requirements.md``.
 """
 
-import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -17,12 +16,11 @@ from ...domain.errors import BleDiagError
 from ...domain.profile import Characteristic, Profile
 from ...domain.session import Phase, SessionState
 from ..codec import Codec
-from ..recording_csv import AutoRecord, csv_text, file_stamp
+from ..recording_csv import AutoRecord, csv_text, file_part, file_stamp
 
 WINDOW = 60  # seconds shown by the small charts (REQ-DIA-002)
 
 Listener = Callable[[str], None]
-MessageListener = Callable[[str, str], None]  # (address, message)
 
 
 class TimeAxis(Enum):
@@ -96,16 +94,13 @@ class RecordingPresenter:
         self._charted = [c for c in profile.characteristics() if c.chart is not None]
         self._auto: dict[str, AutoRecord] = {}
         self._listeners: list[Listener] = []
-        self._messages: list[MessageListener] = []
+        self._log = manager.log
         manager.recorder.subscribe(self._on_rows)
         manager.subscribe(self._on_state)
 
     def subscribe(self, listener: Listener) -> None:
         """``listener(address)`` after new rows were recorded for that device."""
         self._listeners.append(listener)
-
-    def subscribe_messages(self, listener: MessageListener) -> None:
-        self._messages.append(listener)
 
     def _recording(self, address: str) -> Recording | None:
         return self._manager.recorder.recording(address)
@@ -208,6 +203,7 @@ class RecordingPresenter:
         _, text = self.csv(address)
         path.write_text(text, encoding="utf-8")
         rows = text.count("\n") - 1
+        self._log.info(f"CSV 保存: {path}（{rows} 行）", address, ok=True)
         return f"{path.name}（{rows} 行）を保存しました"
 
     # ---- auto-recording (REQ-REC-010〜013) ----
@@ -222,6 +218,7 @@ class RecordingPresenter:
         started = self._now()
         path = self._directory / f"{self._device_name(address)}_{file_stamp(started)}_auto.csv"
         self._auto[address] = AutoRecord(self._profile, recording, path)
+        self._log.info(f"自動記録を開始: {path}（ヘッダー行を書き込み）", address)
         return f"自動記録を開始しました: {path}"
 
     def stop_auto(self, address: str, reason: str = "") -> str:
@@ -229,6 +226,9 @@ class RecordingPresenter:
         if auto is None:
             return ""
         why = f"{reason}ため、" if reason else ""
+        self._log.info(
+            f"{why}自動記録を停止: {auto.path}（{auto.rows} 行）", address
+        )  # REQ-REC-013
         return f"{why}自動記録を停止しました: {auto.path}（{auto.rows} 行）"
 
     def auto_info(self, address: str) -> str:
@@ -246,16 +246,12 @@ class RecordingPresenter:
             listener(address)
 
     def _on_state(self, address: str, state: SessionState) -> None:
-        # REQ-REC-013: 「切断」 and giving up stop the auto-recording. A disconnect
-        # is the user's own action, so its message needs no reason.
+        # REQ-REC-013: 「切断」 and giving up stop the auto-recording, which the BLE
+        # log tells. A disconnect is the user's own action, so it needs no reason.
         if state.phase not in (Phase.IDLE, Phase.LOST) or address not in self._auto:
             return
-        reason = "自動再接続を断念した" if state.phase is Phase.LOST else ""
-        message = self.stop_auto(address, reason)
-        for listener in self._messages:
-            listener(address, message)
+        self.stop_auto(address, "自動再接続を断念した" if state.phase is Phase.LOST else "")
 
     def _device_name(self, address: str) -> str:
         entry = next((e for e in self._manager.entries if e.address == address), None)
-        name = entry.device.name if entry and entry.device.name else address
-        return re.sub(r"[^\w.-]+", "-", name)
+        return file_part(entry.device.name if entry and entry.device.name else address)
