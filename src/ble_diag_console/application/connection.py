@@ -6,8 +6,8 @@ decides what is allowed next. Requirement IDs refer to
 ``docs/20-requirements/requirements.md``.
 
 One instance is one session: build a new one (with its own transport) per device.
-The initial Read and Notify subscription of the connect procedure are not done here
-yet; they come with the Characteristic table.
+OTA runs in :class:`~ble_diag_console.application.ota.OtaFlow`, which reports each of
+its steps here so the session's state follows it (REQ-OTA-006〜010).
 """
 
 import asyncio
@@ -15,7 +15,7 @@ import contextlib
 from collections.abc import Awaitable, Callable, Sequence
 
 from ..domain.profile import Profile
-from ..domain.session import Phase, SessionState
+from ..domain.session import OtaPhase, Phase, SessionState
 from .ports import BleTransportPort
 from .security import SecuritySession
 
@@ -101,6 +101,41 @@ class ConnectionSession:
         if self._reconnect_task is not None:
             with contextlib.suppress(asyncio.CancelledError):
                 await self._reconnect_task
+
+    # ---- OTA (driven by OtaFlow) ----
+
+    def begin_ota(self) -> None:
+        """REQ-OTA-010, REQ-DIA-034. Raises InvalidTransitionError without write access."""
+        self._set(self._state.start_ota())
+
+    def ota_aborted(self) -> None:
+        self._set(self._state.ota_aborted())
+
+    def ota_verify_failed(self) -> None:
+        self._set(self._state.ota_verify_failed())
+
+    def ota_reboot_starts(self) -> None:
+        """Called the moment ota_status says SUCCESS, before the reboot drops the link,
+        so the drop is not taken for a failed transfer."""
+        self._set(self._state.ota_reboot_starts())
+
+    async def ota_reboot_lost(self) -> None:
+        """REQ-OTA-008: the device did not come back."""
+        self._set(self._state.ota_reboot_lost())
+        await self._drop_link()
+
+    async def reconnect_after_reboot(self) -> bool:
+        """REQ-OTA-006: one connection to the rebooted device. False gives up."""
+        try:
+            secure = await self._establish()
+        except Exception:
+            await self.ota_reboot_lost()
+            return False
+        if self._state.ota is not OtaPhase.REBOOTING:  # ended meanwhile (app exit)
+            await self._drop_link()
+            return False
+        self._set(self._state.ota_reboot_found(secure=secure))
+        return True
 
     # ---- link loss and auto-reconnect ----
 

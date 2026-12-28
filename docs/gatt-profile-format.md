@@ -39,9 +39,22 @@ services: [ ... ]                     # 必須。非空リスト
   const: 0xDEAD                      # 任意。固定値のみ許可する characteristic（エンコード時に検証）
   write_requirement: encryption       # 任意。サービス既定を上書き
   read_requirement: none              # 任意。サービス既定を上書き
+  chart: {low: 20, high: 50, threshold: temperature_threshold}  # 任意。true でもよい。整数型のみ。アプリ専用（下記）
+  record: true                       # 任意。既定 false。整数型と struct のみ。アプリ専用（下記）
 ```
 
 　`write_requirement` / `read_requirement` は、その操作が `properties` に無ければ強制的に `none` に落とす。
+
+　`chart` と `record` は、アプリだけが使用する欄であり、firmware はこれらを無視する。
+
+　`chart` は、その characteristic を推移グラフに表示する項目として印を付ける。Notify は、この印の付いた項目だけを接続時に購読する（`REQ-DIA-032`）。`true` と書けば、グラフの縦軸は受信した値に合わせる。マッピングで書く場合のキーは次のとおりである。
+
+| キー | 意味 |
+| --- | --- |
+| `low` / `high` | 縦軸の下限と上限。`scale` を掛けた後の値で書く。片方を省くと、その側は受信した値に合わせる |
+| `threshold` | しきい値の線として重ねる characteristic の名前（`REQ-DIA-004`）。同じプロファイルにある、Read を持つ整数型の characteristic に限る |
+
+　`record` は、その characteristic を記録の CSV の列にする（`REQ-REC-001`）。列名は、整数型なら `<name>_<unit>`（`unit` が無ければ `<name>`）、struct ならフィールドごとに `<name>_<field>` である。列はプロファイルの順に並べる。
 
 ## 値の型
 
@@ -62,7 +75,9 @@ services: [ ... ]                     # 必須。非空リスト
 - `const` がその値型で表現できない
 - `byte_order` が `little` 以外
 - 未知の `property` / アクセス要件
+- `chart` が真偽値・マッピング以外、整数型以外に指定、未知のキー、`low` が `high` 以上、`threshold` が無い又は Read を持つ整数型でない characteristic を指す
+- `record` が真偽値でない、又は整数型・struct 以外に指定
 
 ## codec が使用する情報とそうでない情報
 
-　`adapters/codec.py` は `type` / `scale` / `sentinels` / `enum` / `const` を使用してバイト列と値を相互変換する。`properties` / `write_requirement` / `read_requirement` / `unit` はアプリ・UI 層が使用する（アクセス可否のゲート、表示）。
+　`adapters/codec.py` は `type` / `scale` / `sentinels` / `enum` / `const` を使用してバイト列と値を相互変換する。`properties` / `write_requirement` / `read_requirement` / `unit` / `chart` / `record` はアプリ・UI 層が使用する（アクセス可否のゲート、表示、Notify の初期状態、グラフ、記録の列）。

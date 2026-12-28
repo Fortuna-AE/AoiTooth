@@ -112,6 +112,7 @@ def test_ota_notify_cannot_be_toggled_during_ota():
     "finish",
     [
         pytest.param(lambda s: s.ota_verify_failed(), id="verify-failed"),
+        pytest.param(lambda s: s.ota_aborted(), id="aborted"),
         pytest.param(lambda s: s.link_lost(), id="link-lost"),
         pytest.param(lambda s: s.ota_reboot_starts().ota_reboot_found(secure=True), id="found"),
         pytest.param(lambda s: s.ota_reboot_starts().ota_reboot_lost(), id="reboot-lost"),
@@ -177,6 +178,7 @@ STEPS = [
     ("reconnect_ok", lambda s, ok: s.reconnect_ok(secure=ok)),
     ("reconnect_failed", lambda s, ok: s.reconnect_failed()),
     ("ota_verify_failed", lambda s, ok: s.ota_verify_failed()),
+    ("ota_aborted", lambda s, ok: s.ota_aborted()),
     ("ota_reboot_starts", lambda s, ok: s.ota_reboot_starts()),
     ("ota_reboot_found", lambda s, ok: s.ota_reboot_found(secure=ok)),
     ("ota_reboot_lost", lambda s, ok: s.ota_reboot_lost()),

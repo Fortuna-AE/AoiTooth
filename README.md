@@ -37,22 +37,34 @@ python -m ble_diag_console             # GUI 起動（実機に接続して使�
 
 ## 状態
 
-　着手順 (1)〜(5) を実装済みで、残りは (6) Briefcase パッケージングである（2026-12-26 時点）。
+　着手順 (1)〜(5) を実装済みで、残りは (6) Briefcase パッケージングである（2026-12-28 時点）。
 実装済みの範囲は、`domain/`（プロファイルモデル・値型・UUID 正規化・OTA 規則）、`adapters/`
 （YAML プロファイルリポジトリ・codec・`bleak_transport.py`・`presenters/`）、`application/`
-（devices・connection・diagnostics・settings・ota・security のユースケース）、`ui/gui/`、境界検査、CI である。
+（devices・connection・characteristics・recording・ble_log・ota・security のユースケース）、`ui/gui/`、境界検査、CI である。
 
-　GUI は PySide6 + `qasync` による 1 ウィンドウ構成で、接続バーとタブ（Diagnostics / Settings /
-OTA）から成る。Diagnostics タブは read-only な characteristic をサービス横断でカード表示し、値を
-Notify でライブ更新する。グラフ表示は無く、数値表示のみである。Settings タブは characteristic
-ごとに値を書き込み、OTA タブはファイル選択・進捗表示・キャンセルを備える。
+　GUI は PySide6 + `qasync` による 1 ウィンドウ構成で、左端のアイコン列、上端のパンくずと
+絞り込み、中央のページから成る。ページはデバイス一覧と、1 台のデバイスのページの 2 種類である。
+デバイス一覧はスキャンで見つかったデバイスを「接続中」と「見つかったデバイス」に分けて並べ、行を
+選ぶとそのデバイスのページへ移る。未接続のデバイスのページはアドバタイズの内容と RSSI の推移を
+表示する。接続したデバイスはそれぞれタブ（Diagnostics / OTA）を持ち、一覧から選び直しても入力内容を
+保持する。Diagnostics タブは Characteristic 表で、読み取りと書き込みを 1 つの表にまとめ、
+service ごとに折りたためるように区切る。各行は値・生の値・最終更新を表示し、
+Read と Notify の切り替え、値又は hex による書き込みを行える。表の上には直近 60 秒の推移グラフを
+置き、押すと接続開始からの記録を辿れる。記録は CSV で保存でき、1 秒ごとにファイルへ書き足す
+自動記録も備える。OTA タブは、ファイルとデバイスの版を並べて示し、転送から再起動後の
+再接続と版の確認までを 5 工程の一覧で示す。
+
+　ウィンドウの下部には BLE ログを置き、アプリが行った BLE の操作とデバイスの応答を、デバイスごとに
+時系列で表示する。表示するレベルと時刻の表示（時刻、接続からの経過）を切り替えられ、コピーと保存も
+行える。直前の操作の結果は、ページの右下のバッジに表示する。アイコン列の「不具合報告…」は、
+メモ・BLE ログ全件・記録を 1 つの zip にまとめて保存する。
 
 　接続はデバイスごとのセッションで管理し、意図しない切断では自動で再接続する（最大 3 回）。
-複数台を同時に接続できる作りだが、今の GUI は 1 台ずつ表示する。この GUI は要求仕様より前に
-作ったもので、要求仕様とは差分がある。差分は [docs/action-item.md](docs/action-item.md) の
+複数台を同時に接続し、一覧で切り替えて表示できる。この GUI は要求仕様より前の部分を含み、
+要求仕様とは差分がある。差分は [docs/action-item.md](docs/action-item.md) の
 「要求仕様への追従」の順で埋める。
 
-　macOS では、暗号化必須の Write（Settings・OTA）が `ATT 0x0F Insufficient Encryption` で失敗する
+　macOS では、暗号化必須の Write（設定の characteristic・OTA）が `ATT 0x0F Insufficient Encryption` で失敗する
 制約がある。対応として、接続直後に暗号化必須の `security_probe` を Read する処理をアプリ側に
 実装した。firmware 側の対応状況は未確認である。詳細は
 [docs/design-decisions.md](docs/design-decisions.md) の「既知の制約」を参照。

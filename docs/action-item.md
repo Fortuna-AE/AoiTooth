@@ -1,20 +1,12 @@
 # アクションアイテム
 
-　次に行うことと、まだ決めていないことの一覧（2026-12-26 時点）。実装済みの範囲は [README.md](../README.md) の「状態」、設計の根拠と既知の制約は [docs/design-decisions.md](design-decisions.md) を参照。完了した項目はこの文書から消す。
+　次に行うことと、まだ決めていないことの一覧（2026-12-28 時点）。実装済みの範囲は [README.md](../README.md) の「状態」、設計の根拠と既知の制約は [docs/design-decisions.md](design-decisions.md) を参照。完了した項目はこの文書から消す。
 
 ## 要求仕様への追従
 
-　[docs/20-requirements/requirements.md](20-requirements/requirements.md) の「現行実装との差分」を、次の順で埋める。各項目を 1 ブランチ・1 区切りとする。セッション状態機械（`domain/session.py`、`application/connection.py`）は `v0.2.0` で、複数台対応（`application/devices.py`）は `v0.3.0` で実装済みである。複数台を一覧で表示する画面は 3 で作る。
+　[docs/20-requirements/requirements.md](20-requirements/requirements.md) の「現行実装との差分」は、着手順に沿って 1 項目 1 ブランチで埋めた。セッション状態機械（`domain/session.py`、`application/connection.py`）は `v0.2.0` で、複数台対応（`application/devices.py`）は `v0.3.0` で、画面の骨組み（デバイス一覧と継続スキャン、デバイスごとのタブ）は `v0.4.0` で、Characteristic 表（Settings タブの統合、Notify の ON/OFF の記憶）は `v0.5.0` で、グラフと記録（推移グラフ、CSV、自動記録）は `v0.6.0` で、BLE ログと不具合報告は `v0.7.0` で、OTA の続き（再起動後の再接続と firmware_version の確認、OTA 中の `ota_status` 購読の扱い）は `v0.8.0` で実装済みである。
 
-| 順 | 項目 | 対応する要求 | 主な作業 |
-| --- | --- | --- | --- |
-| 3 | 画面の骨組み | `REQ-UI`、`REQ-SCN` | 左にデバイス一覧（表示中のデバイスを強調）、右に Diagnostics / OTA の 2 タブを置く。Settings タブは廃止する。 |
-| 4 | Characteristic 表 | `REQ-DIA-03x`、`REQ-WRT` | 行ごとの Read / Notify、値と hex の書き込み、プロファイルに無い characteristic、factory_reset の確認、Notify の ON/OFF の記憶（`QSettings`）を実装する。 |
-| 5 | グラフと記録 | `REQ-DIA-01x`、`REQ-REC` | `pyqtgraph` による推移グラフ、時刻と接続からの経過の切り替え、CSV 保存、自動記録を実装する。 |
-| 6 | BLE ログと不具合報告 | `REQ-LOG`、`REQ-RPT` | デバイスごとの BLE ログと、不具合報告用の zip 出力を実装する。 |
-| 7 | OTA の続き | `REQ-OTA-006`〜`REQ-OTA-010`、`REQ-DIA-034`、`REQ-DIA-036` | 再起動後の自動再接続と firmware_version の確認、OTA 中の `ota_status` 購読の扱いを実装する。 |
-
-　アドバタイズへの firmware 情報の掲載（`REQ-SCN-007`）は、Manufacturer data の形式が firmware 側と未合意のため、上記に含めず後回しにする。
+　残る差分は、アドバタイズへの firmware 情報の掲載（`REQ-SCN-007`）だけである。Manufacturer data の形式が firmware 側と未合意のため、後回しにする。
 
 ## 実機確認
 
@@ -23,7 +15,7 @@
 | 順 | 項目 | 前提 | 現状 |
 | --- | --- | --- | --- |
 | 1 | firmware に `security_probe` があるかの確認。プロファイルと同じ UUID（service `C6AF5B44-...`、characteristic `735BA3AC-...`）で `BLE_GATT_CHR_F_READ_ENC` 付きの characteristic を探し、無ければ firmware 側で追加する | — | **未確認** |
-| 2 | Write の確認。接続直後に暗号化が確立すること、Settings の Write が成功することを macOS 実機で確認する | 1 | security probe 追加前は `ATT 0x0F Insufficient Encryption` で全て失敗した |
+| 2 | Write の確認。接続直後に暗号化が確立すること、Characteristic 表から設定の Write が成功することを macOS 実機で確認する | 1 | security probe 追加前は `ATT 0x0F Insufficient Encryption` で全て失敗した |
 | 3 | OTA の転送の確認。firmware.bin を用意し、開始・転送・SUCCESS まで実機で実行する | 2 | GUI で Start OTA の押下までは確認済み。転送はユニットテスト（`FakeTransport`）のみ |
 
 ## 配布と運用

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ble-diag-console"
-version = "0.3.0"
+version = "0.9.0"
 description = "Profile-driven BLE diagnostics and OTA console"
 readme = "README.md"
 requires-python = ">=3.14"

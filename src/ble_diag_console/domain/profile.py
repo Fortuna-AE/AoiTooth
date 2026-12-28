@@ -28,6 +28,18 @@ class AccessRequirement(StrEnum):
 
 
 @dataclass(frozen=True)
+class Chart:
+    """How a characteristic is charted (REQ-DIA-001). ``low`` / ``high`` bound the
+    plot in display units (after ``scale``); None fits the plot to the data.
+    ``threshold`` names another characteristic whose value is drawn as a line
+    (REQ-DIA-004)."""
+
+    low: float | None = None
+    high: float | None = None
+    threshold: str | None = None
+
+
+@dataclass(frozen=True)
 class Characteristic:
     name: str
     uuid: str
@@ -40,6 +52,8 @@ class Characteristic:
     enum: dict[int, str] = field(default_factory=dict)
     sentinels: dict[int, str] = field(default_factory=dict)
     const: int | None = None
+    chart: Chart | None = None  # charted, and Notify starts on (REQ-DIA-032)
+    record: bool = False  # a CSV column (REQ-REC-001)
 
     @property
     def readable(self) -> bool:
