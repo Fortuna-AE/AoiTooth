@@ -9,7 +9,7 @@ from collections.abc import Callable
 from datetime import datetime
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QKeySequence, QMouseEvent, QPainter, QPaintEvent, QPen, QShortcut
+from PySide6.QtGui import QKeySequence, QMouseEvent, QPainter, QPaintEvent, QPen, QShortcut
 from PySide6.QtWidgets import (
     QComboBox,
     QHBoxLayout,
@@ -28,20 +28,20 @@ from ...adapters.presenters.recording_presenter import (
     axis_label,
     stats_text,
 )
+from . import theme
+from .theme import Palette
 
-_BAR = QColor("#1f6feb")
-_LAST = QColor("#0b4bb3")
-_OVER = QColor("#c62828")
-_MISSING = QColor("#c8c8c8")
-_GRID = QColor("#e6e6e6")
-_TEXT = QColor("#777777")
 _AXIS_MIN_W = 36  # left margin for the y labels, widened to fit them
 _X_LABELS_H = 16
 _STEP = 8  # px per bar in the enlarged view (6 px bar + 2 px gap)
 _LABEL_EVERY = 30  # seconds between x labels in the enlarged view
-_RED_BUTTON = (
-    "QPushButton { color: white; background: #c62828; border-radius: 4px; padding: 4px 12px; }"
-)
+
+
+def _red_button(p: Palette) -> str:
+    return (
+        f"QPushButton {{ color: {p.bg}; background: {p.red}; border-radius: 4px;"
+        " padding: 4px 12px; }"
+    )
 
 
 class BarChart(QWidget):
@@ -97,12 +97,13 @@ class BarChart(QWidget):
         bottom_margin = _X_LABELS_H if self._step is not None else 0
         axis_w = self._axis_width()
         plot = QRectF(axis_w, 6, self.width() - axis_w - 4, self.height() - 10 - bottom_margin)
-        painter.fillRect(plot, QColor("#fafafa"))
-        painter.setPen(QPen(_GRID))
+        palette = theme.current()
+        painter.fillRect(plot, palette.q("panel"))
+        painter.setPen(QPen(palette.q("line")))
         painter.drawRect(plot)
         if chart is None:
             return
-        painter.setPen(QPen(_TEXT))
+        painter.setPen(QPen(palette.q("mute")))
         painter.drawText(
             QRectF(0, plot.top() - 4, axis_w - 4, 14), Qt.AlignmentFlag.AlignRight, _n(chart.high)
         )
@@ -127,28 +128,29 @@ class BarChart(QWidget):
         for k, value in enumerate(values):
             x = first_x + k * slot
             if value is None:  # REQ-DIA-005: a gap, never the previous value
-                painter.fillRect(QRectF(x, plot.bottom() - 2, width, 2), _MISSING)
+                painter.fillRect(QRectF(x, plot.bottom() - 2, width, 2), palette.q("missing"))
                 continue
-            color = _OVER if chart.over(value) else _LAST if k == len(values) - 1 else _BAR
+            tone = "red" if chart.over(value) else "blue_strong" if k == len(values) - 1 else "blue"
+            color = palette.q(tone)
             top = y_of(value)
             painter.fillRect(QRectF(x, top, width, plot.bottom() - top), color)
 
         self._threshold_box = QRectF()
         if chart.threshold is not None:
             y = y_of(chart.threshold)
-            pen = QPen(_OVER)
+            pen = QPen(palette.q("red"))
             pen.setStyle(Qt.PenStyle.DashLine)
             painter.setPen(pen)
             painter.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y))
             label = chart.threshold_text
             text_w = painter.fontMetrics().horizontalAdvance(label) + 10
             box = QRectF(plot.right() - text_w - 2, y - 16, text_w, 15)
-            painter.fillRect(box, QColor(255, 255, 255, 220))
+            painter.fillRect(box, palette.q("bg", 220))
             painter.drawText(box, Qt.AlignmentFlag.AlignCenter, label)
             self._threshold_box = box.adjusted(-4, -4, 4, 8)
 
         if self._step is not None and self._started_at is not None:  # REQ-DIA-006
-            painter.setPen(QPen(_TEXT))
+            painter.setPen(QPen(palette.q("mute")))
             for k in range(0, len(values), _LABEL_EVERY):
                 index = chart.offset + k
                 x = first_x + k * slot
@@ -185,7 +187,7 @@ class SmallChart(QWidget):
             ("現在", Qt.AlignmentFlag.AlignRight),
         ):
             label = QLabel(text)
-            label.setStyleSheet("color: #888888; font-size: 10px;")
+            theme.style(label, lambda p: f"color: {p.mute}; font-size: 10px;")
             label.setAlignment(align)
             caption.addWidget(label, 1)
         layout = QVBoxLayout(self)
@@ -194,8 +196,12 @@ class SmallChart(QWidget):
         layout.addLayout(head)
         layout.addWidget(self.bars, 1)
         layout.addLayout(caption)
-        self.setStyleSheet(
-            "SmallChart { background: white; border: 1px solid #e0e0e0; border-radius: 6px; }"
+        theme.style(
+            self,
+            lambda p: (
+                f"SmallChart {{ background: {p.bg}; border: 1px solid {p.line};"
+                " border-radius: 6px; }"
+            ),
         )
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
 
@@ -247,7 +253,7 @@ class ZoomView(QWidget):
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
         self.scroll.setMinimumHeight(250)
         self.note = QLabel()
-        self.note.setStyleSheet("color: #777777;")
+        theme.style(self.note, lambda p: f"color: {p.mute};")
         layout = QVBoxLayout(self)
         layout.addLayout(head)
         layout.addWidget(self.stats)
@@ -300,7 +306,7 @@ class RecordingBar(QWidget):
             lambda: self.auto_toggled.emit(self.auto_button.isChecked())
         )
         self.auto_info = QLabel()
-        self.auto_info.setStyleSheet("color: #c62828;")
+        theme.style(self.auto_info, lambda p: f"color: {p.red};")
         self.auto_info.setWordWrap(True)
         line = QHBoxLayout()
         line.setContentsMargins(0, 0, 0, 0)
@@ -320,7 +326,7 @@ class RecordingBar(QWidget):
         self.info.setText(info)
         self.auto_button.setChecked(auto_on)
         self.auto_button.setText("自動記録 ON" if auto_on else "自動記録 OFF")
-        self.auto_button.setStyleSheet(_RED_BUTTON if auto_on else "")
+        theme.style(self.auto_button, lambda p: _red_button(p) if auto_on else "")
         self.auto_button.setToolTip(
             "ファイルへの自動記録を停止します"
             if auto_on

@@ -31,11 +31,8 @@ from ...adapters.presenters.log_presenter import (
 )
 from ...adapters.presenters.recording_presenter import TimeAxis
 from ...application.ble_log import MAX_LINES, Level, LogEntry
-
-RED = "#b3261e"
-AMBER = "#b25e00"
-GREEN = "#1b7a3d"
-MUTE = "#888888"
+from . import theme
+from .theme import Palette
 
 # Asks where to save the log, given the suggested file name; None = cancelled.
 AskSavePath = Callable[[str], Path | None]
@@ -46,17 +43,18 @@ class LevelSetting(Protocol):
     def set(self, level: Level) -> None: ...
 
 
-def line_html(vm: LineViewModel) -> str:
+def line_html(vm: LineViewModel, p: Palette | None = None) -> str:
     """REQ-LOG-001: ERROR red, WARN amber; a success green."""
-    level_color = {Level.ERROR: RED, Level.WARN: AMBER}.get(vm.level, MUTE)
-    text_color = {Level.ERROR: RED, Level.WARN: AMBER}.get(vm.level, GREEN if vm.ok else "")
+    p = p or theme.current()
+    level_color = {Level.ERROR: p.red, Level.WARN: p.amber}.get(vm.level, p.mute)
+    text_color = {Level.ERROR: p.red, Level.WARN: p.amber}.get(vm.level, p.green if vm.ok else "")
     text = html.escape(vm.text)
     if text_color:
         text = f'<span style="color:{text_color}">{text}</span>'
     stamp = html.escape(vm.stamp).replace(" ", "&nbsp;")
     level = html.escape(f"{vm.level_text:<5}").replace(" ", "&nbsp;")
     return (
-        f'<span style="color:{MUTE}">{stamp}</span>&nbsp;'
+        f'<span style="color:{p.mute}">{stamp}</span>&nbsp;'
         f'<span style="color:{level_color}">{level}</span>&nbsp;{text}'
     )
 
@@ -94,7 +92,7 @@ class LogPane(QWidget):
         self.level.setCurrentIndex(self.level.findData(level.get()))
         self.level.currentIndexChanged.connect(lambda _: self._level_chosen())
         self.message = QLabel()
-        self.message.setStyleSheet(f"color: {MUTE};")
+        theme.style(self.message, lambda p: f"color: {p.mute};")
         self.copy_button = QPushButton("コピー")
         self.copy_button.clicked.connect(lambda: self.copy())
         self.save_button = QPushButton("保存")
@@ -126,6 +124,7 @@ class LogPane(QWidget):
         layout.addWidget(self.view, 1)
 
         presenter.subscribe(self._on_entry)
+        theme.on_change(self.rebuild)  # the line colours are in the HTML
         self._fill_sources()
         self.rebuild()
 

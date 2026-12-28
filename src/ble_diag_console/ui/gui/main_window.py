@@ -28,6 +28,7 @@ from ...adapters.presenters.recording_presenter import TimeAxis
 from ...adapters.presenters.screen_presenter import RightPane, ScreenPresenter
 from ...domain.errors import InvalidTransitionError
 from ...infrastructure.container import Container
+from . import theme
 from .advertisement_view import AdvertisementView
 from .device_list import DeviceListPanel
 from .device_view import DeviceView
@@ -84,7 +85,7 @@ class MainWindow(QMainWindow):
 
         self._placeholder = QLabel("スキャンして、デバイスを選んでください")
         self._placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._placeholder.setStyleSheet("color: #888888;")
+        theme.style(self._placeholder, lambda p: f"color: {p.mute};")
         self.advertisement_view = AdvertisementView()
         self.advertisement_view.save_previous_requested.connect(self._save_previous)
         self.stack = QStackedWidget()

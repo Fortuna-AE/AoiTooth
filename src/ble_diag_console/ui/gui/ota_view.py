@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from ...adapters.presenters.ota_presenter import OtaPresenter, OtaProgressViewModel
+from . import theme
 
 StatusCallback = Callable[[str], None]
 
@@ -45,7 +46,7 @@ class OtaView(QWidget):
         file_row.addWidget(self._browse_button)
 
         self._size_label = QLabel("イメージサイズ: —")
-        self._size_label.setStyleSheet("color: #666666; font-size: 11px;")
+        theme.style(self._size_label, lambda p: f"color: {p.mute}; font-size: 11px;")
 
         self._start_button = QPushButton("Start OTA")
         self._start_button.setEnabled(False)
@@ -62,7 +63,7 @@ class OtaView(QWidget):
         self._progress_bar = QProgressBar()
         self._progress_bar.setRange(0, 100)
         self._state_label = QLabel("IDLE")
-        self._state_label.setStyleSheet("color: #666666; font-size: 11px;")
+        theme.style(self._state_label, lambda p: f"color: {p.mute}; font-size: 11px;")
 
         outer = QVBoxLayout(self)
         outer.addLayout(file_row)

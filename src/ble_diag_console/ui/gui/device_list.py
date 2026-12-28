@@ -17,13 +17,22 @@ from PySide6.QtWidgets import (
 )
 
 from ...adapters.presenters.device_presenter import DeviceViewModel
+from . import theme
+from .theme import Palette
 
-# REQ-UI-004: background, border and a line on the left mark the viewed row.
-_ROW_STYLE = "#row { border: 1px solid transparent; border-left: 4px solid transparent; }"
-_VIEWED_STYLE = (
-    "#row { background: #e3eefc; border: 1px solid #1f6feb; border-left: 4px solid #1f6feb;"
-    " border-radius: 4px; }"
-)
+
+def _row_style(p: Palette, viewed: bool) -> str:
+    """REQ-UI-004: background, border and a line on the left mark the viewed row."""
+    if not viewed:
+        return (
+            "#row { border: 1px solid transparent; border-left: 4px solid transparent; }"
+            f" #row QLabel {{ color: {p.ink}; }}"
+        )
+    return (
+        f"#row {{ background: {p.blue_tint}; border: 1px solid {p.blue};"
+        f" border-left: 4px solid {p.blue}; border-radius: 4px; }}"
+        f" #row QLabel {{ color: {p.ink}; }}"
+    )
 
 
 class _Row(QFrame):
@@ -35,9 +44,8 @@ class _Row(QFrame):
         self._name = QLabel()
         self._name.setStyleSheet("font-weight: bold;")
         self._meta = QLabel()
-        self._meta.setStyleSheet("color: #666666;")
         self._security = QLabel()
-        self._security.setStyleSheet("color: #666666; font-size: 11px;")
+        theme.style(self._security, lambda p: f"color: {p.mute}; font-size: 11px;")
         self._button = QPushButton()
         self._button.clicked.connect(self._clicked)
 
@@ -60,8 +68,8 @@ class _Row(QFrame):
         # REQ-SCN-001, REQ-CON-003: RSSI before connecting, the session state after.
         meta = row.status if row.has_session else row.rssi
         self._meta.setText(meta)
-        color = "#2e7d32" if row.connected else "#c62828" if row.lost else "#666666"
-        self._meta.setStyleSheet(f"color: {color};")
+        tone = "green" if row.connected else "red" if row.lost else "mute"
+        theme.style(self._meta, lambda p: f"color: {getattr(p, tone)};")
         self._security.setText(row.security)
         self._security.setVisible(bool(row.security))
         if row.lost:
@@ -78,7 +86,7 @@ class _Row(QFrame):
             self._meta.setText(row.rssi)
 
     def set_viewed(self, viewed: bool) -> None:
-        self.setStyleSheet(_VIEWED_STYLE if viewed else _ROW_STYLE)
+        theme.style(self, lambda p: _row_style(p, viewed))
 
     def set_connect_enabled(self, enabled: bool) -> None:
         if not self.row.has_session:
@@ -109,11 +117,12 @@ class DeviceListPanel(QWidget):
         self._scan_button.clicked.connect(lambda: self.scan_requested.emit())
         self._hint = QLabel()
         self._hint.setWordWrap(True)
-        self._hint.setStyleSheet("color: #666666; padding: 8px;")
+        theme.style(self._hint, lambda p: f"color: {p.mute}; padding: 8px;")
         self._list = QListWidget()
         self._list.setSpacing(2)
         self._list.setStyleSheet(
             "QListWidget { border: none; } QListWidget::item { border: none; }"
+            " QListWidget::item:selected { background: transparent; }"
         )
         self._list.currentItemChanged.connect(self._current_changed)
         self._rows: dict[str, tuple[QListWidgetItem, _Row]] = {}

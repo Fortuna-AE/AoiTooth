@@ -32,17 +32,21 @@ from ...adapters.presenters.characteristic_presenter import (
     SectionViewModel,
     WriteKind,
 )
+from . import theme
+from .theme import Palette
 
 StatusCallback = Callable[[str], None]
 _Call = Callable[[CharacteristicPresenter], Awaitable[RowViewModel]]
 
-_GREEN = "#2e7d32"
-_RED = "#c62828"
 _FLASH_MS = 900
 _MARK_MS = 1500
-_NOTIFY_ON_STYLE = (
-    f"QPushButton {{ color: white; background: {_GREEN}; border-radius: 4px; padding: 4px 12px; }}"
-)
+
+
+def _notify_on_style(p: Palette) -> str:
+    return (
+        f"QPushButton {{ color: {p.bg}; background: {p.green}; border-radius: 4px;"
+        " padding: 4px 12px; }"
+    )
 
 
 class _Row:
@@ -63,8 +67,8 @@ class _Row:
         head.setContentsMargins(4, 6, 4, 6)
         head.setSpacing(1)
         self.title = QLabel(vm.title)
-        title_color = "#000000" if vm.known else "#b26a00"
-        self.title.setStyleSheet(f"font-weight: bold; color: {title_color};")
+        tone = "ink" if vm.known else "amber"
+        theme.style(self.title, lambda p: f"font-weight: bold; color: {getattr(p, tone)};")
         self.uuid = _small(vm.uuid)
         self.uuid.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.properties = _small(vm.properties)
@@ -166,7 +170,7 @@ class _Row:
         typed_line.setContentsMargins(0, 0, 0, 0)
         if vm.write is WriteKind.RESET:
             self.reset_button = QPushButton("初期化…")
-            self.reset_button.setStyleSheet(f"color: {_RED};")
+            theme.style(self.reset_button, lambda p: f"color: {p.red};")
             self.reset_button.clicked.connect(self._ask_reset)
             typed_line.addWidget(self.reset_button)
             typed_line.addStretch(1)
@@ -198,7 +202,7 @@ class _Row:
             question = QLabel("すべての設定が初期値に戻ります。よろしいですか？")
             question.setWordWrap(True)
             self.confirm_yes = QPushButton("初期化する")
-            self.confirm_yes.setStyleSheet(f"color: {_RED};")
+            theme.style(self.confirm_yes, lambda p: f"color: {p.red};")
             self.confirm_no = QPushButton("キャンセル")
             self.confirm_yes.clicked.connect(self._confirmed)
             self.confirm_no.clicked.connect(self._cancel_reset)
@@ -296,7 +300,8 @@ class _Row:
         self.updated.setText(vm.updated)
         self.notify_button.setChecked(vm.notify_on)
         self.notify_button.setText("Notify ON" if vm.notify_on else "Notify OFF")
-        self.notify_button.setStyleSheet(_NOTIFY_ON_STYLE if vm.notify_on else "")
+        on = vm.notify_on
+        theme.style(self.notify_button, lambda p: _notify_on_style(p) if on else "")
         self.notify_button.setToolTip(
             "Notify を受信中です。クリックで停止します"
             if vm.notify_on
@@ -307,7 +312,8 @@ class _Row:
         if isinstance(self.value_edit, QComboBox) and not self._choice_set and vm.updated:
             self._set_choice(vm.value)
         self.message.setText(vm.message)
-        self.message.setStyleSheet(f"color: {_GREEN if vm.message_ok else _RED};")
+        tone = "green" if vm.message_ok else "red"
+        theme.style(self.message, lambda p: f"color: {getattr(p, tone)};")
         if vm.changed:
             self._show_change()
         else:
@@ -341,14 +347,22 @@ class _Row:
         return self._flash.state() == QVariantAnimation.State.Running or self._marked
 
     def _style_value(self, flash: float = 0.0) -> None:
-        vm = self.vm
-        color = _RED if vm.is_error else _GREEN if vm.notify_on else "#000000"
-        style = f"font-size: 15px; color: {color}; padding: 1px 3px;"
-        if flash > 0:
-            style += f" background: rgba(46, 125, 50, {0.38 * flash:.3f});"
-        if self._marked:
-            style += f" border-bottom: 2px dotted {_GREEN};"
-        self.value.setStyleSheet(style)
+        vm, marked = self.vm, self._marked
+        tone = "red" if vm.is_error else "green" if vm.notify_on else "ink"
+
+        def make(p: Palette) -> str:
+            style = f"font-size: 15px; color: {getattr(p, tone)}; padding: 1px 3px;"
+            if flash > 0:
+                green = p.q("green")
+                style += (
+                    f" background: rgba({green.red()}, {green.green()}, {green.blue()},"
+                    f" {0.38 * flash:.3f});"
+                )
+            if marked:
+                style += f" border-bottom: 2px dotted {p.green};"
+            return style
+
+        theme.style(self.value, make)
 
     def set_state(self, *, bound: bool, writable: bool) -> None:
         self._bound, self._writable = bound, writable
@@ -385,7 +399,7 @@ class CharacteristicTable(QWidget):
         self._scroll.setWidget(self._grid_host)
 
         self._placeholder = QLabel("接続すると、characteristic の一覧がここに表示されます")
-        self._placeholder.setStyleSheet("color: #999999;")
+        theme.style(self._placeholder, lambda p: f"color: {p.mute};")
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(self._scroll)
@@ -479,12 +493,15 @@ class CharacteristicTable(QWidget):
         self._clear()
         line = 0
         for section in sections:
-            header = QLabel(
-                f"<b>{section.title}</b>&nbsp;&nbsp;"
-                f"<span style='color:#777777; font-size:11px;'>{section.uuid}</span>"
+            header = QLabel(f"<b>{section.title}</b>&nbsp;&nbsp;<small>{section.uuid}</small>")
+            tint = "panel" if section.known else "amber_tint"
+            theme.style(
+                header,
+                lambda p, t=tint: (
+                    f"background: {getattr(p, t)}; color: {p.ink}; padding: 6px 4px;"
+                    " margin-top: 6px;"
+                ),
             )
-            color = "#f2f2f2" if section.known else "#fff4e5"
-            header.setStyleSheet(f"background: {color}; padding: 6px 4px; margin-top: 6px;")
             self._grid.addWidget(header, line, 0, 1, 3)
             line += 1
             for vm in section.rows:
@@ -495,7 +512,7 @@ class CharacteristicTable(QWidget):
                 line += 1
                 rule = QFrame()
                 rule.setFrameShape(QFrame.Shape.HLine)
-                rule.setStyleSheet("color: #e6e6e6;")
+                theme.style(rule, lambda p: f"color: {p.line};")
                 self._grid.addWidget(rule, line, 0, 1, 3)
                 line += 1
                 self._rows[vm.key] = row
@@ -504,7 +521,7 @@ class CharacteristicTable(QWidget):
 
 def _small(text: str) -> QLabel:
     label = QLabel(text)
-    label.setStyleSheet("color: #666666; font-size: 11px;")
+    theme.style(label, lambda p: f"color: {p.mute}; font-size: 11px;")
     return label
 
 
