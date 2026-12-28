@@ -5,13 +5,13 @@ import asyncio
 
 import pytest
 
-from ble_diag_console.application.characteristics import (
+from aoitooth.application.characteristics import (
     CharacteristicSession,
     TableRow,
     build_table,
 )
-from ble_diag_console.application.ports import DiscoveredCharacteristic, DiscoveredService
-from ble_diag_console.infrastructure.resources import bundled_profile_repository
+from aoitooth.application.ports import DiscoveredCharacteristic, DiscoveredService
+from aoitooth.infrastructure.resources import bundled_profile_repository
 
 EXTRA_CHAR = "e1a3c0d2-5b7f-4c11-9e2a-3f6d8b0c4a17"
 EXTRA_SERVICE = "f0e1d2c3-b4a5-4697-8877-665544332211"

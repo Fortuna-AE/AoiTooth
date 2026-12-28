@@ -15,7 +15,7 @@ import ast
 import sys
 from pathlib import Path
 
-PACKAGE = "ble_diag_console"
+PACKAGE = "aoitooth"
 SRC = Path(__file__).resolve().parent.parent / "src" / PACKAGE
 
 LAYERS = ["domain", "application", "adapters", "infrastructure", "ui"]

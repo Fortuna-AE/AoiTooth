@@ -2,10 +2,10 @@ import asyncio
 
 import pytest
 
-from ble_diag_console.application.ota import OtaSession
-from ble_diag_console.domain.errors import OtaError
-from ble_diag_console.domain.ota import OtaState
-from ble_diag_console.infrastructure.resources import bundled_profile_repository
+from aoitooth.application.ota import OtaSession
+from aoitooth.domain.errors import OtaError
+from aoitooth.domain.ota import OtaState
+from aoitooth.infrastructure.resources import bundled_profile_repository
 
 
 @pytest.fixture

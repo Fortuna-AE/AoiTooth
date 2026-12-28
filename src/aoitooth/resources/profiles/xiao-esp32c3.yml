@@ -1,0 +1,181 @@
+# GATT profile for the XIAO ESP32C3 firmware.
+#
+# Hand-transcribed from the firmware repository:
+#   docs/bsw/90-reference/ble-gatt-uuids.md
+# Replace this file with the machine-readable profile emitted by the firmware
+# release once it exists, and record the vX.Y.Z it came from in
+# `targets_firmware_contract`.
+#
+# Schema: docs/gatt-profile-format.md
+
+name: xiao-esp32c3
+description: XIAO ESP32C3 firmware BLE GATT contract
+targets_firmware_contract: "0.8.0"
+byte_order: little
+
+# `chart` and `record` are read by this app only (the firmware ignores them):
+# `chart` plots the characteristic and starts its Notify on connect; `record`
+# makes it a column of the CSV recording. See docs/gatt-profile-format.md.
+
+services:
+  - name: diagnostics
+    uuid: B4729BF7-3ADA-4B0B-9181-B980131E6466
+    characteristics:
+      - name: temperature
+        uuid: C8462A72-4D09-4AC9-85F8-0E5CB05099CF
+        properties: [read, notify]
+        value: {type: int16}
+        chart: {low: 20, high: 50, threshold: temperature_threshold}
+        record: true
+        scale: 0.01
+        unit: degC
+
+      - name: reset_reason
+        uuid: 9D04B51F-143D-43DD-810F-85D50FEB6632
+        properties: [read, notify]
+        value: {type: uint8}
+        enum:
+          0: unknown
+          1: power_on
+          2: external
+          3: software
+          4: panic
+          5: interrupt_watchdog
+          6: task_watchdog
+          7: other_watchdog
+          8: deep_sleep
+          9: brownout
+          10: sdio
+          11: usb
+          12: jtag
+
+      - name: uptime
+        uuid: A51BE790-AD0B-481B-8F2B-E3E7CB9116FF
+        properties: [read, notify]
+        value: {type: uint32}
+        unit: s
+        record: true
+
+      - name: free_heap
+        uuid: 907E4620-1A7F-47BD-98B2-AE9B8AAD7EC0
+        properties: [read, notify]
+        value: {type: uint32}
+        chart: {low: 0, high: 262144}
+        record: true
+        unit: B
+
+      - name: firmware_version
+        uuid: 64AF729D-EAA7-429B-AA04-B993AB090CAF
+        properties: [read, notify]
+        value: {type: utf8}
+
+      - name: chip_revision
+        uuid: 3DC2E7C4-30F3-44D1-BD31-CA974C8AE35D
+        properties: [read, notify]
+        value: {type: uint16}
+
+      - name: boot_count
+        uuid: 9A0D0C4E-42F4-4FFD-A9AF-6EB7E60607AF
+        properties: [read, notify]
+        value: {type: uint32}
+
+      - name: rssi
+        uuid: B0167B74-F268-4A5E-B98A-9C4EA41A182C
+        properties: [read, notify]
+        value: {type: int8}
+        chart: {low: -100, high: -30}
+        record: true
+        unit: dBm
+        sentinels:
+          -128: {meaning: disconnected or read failed}  # INT8_MIN
+
+  - name: security
+    uuid: C6AF5B44-A663-4757-AE27-FF093C13D26F
+    characteristics:
+      - name: security_probe
+        uuid: 735BA3AC-44F7-4479-B242-DD545BE89E33
+        # Read-only, encryption required, value carries no meaning of its own.
+        # Exists so a central can proactively touch a Read+encryption
+        # attribute right after connecting: some BLE stacks (macOS
+        # CoreBluetooth in particular) only auto-pair on an encrypted Read,
+        # never on an encrypted Write, so without this the Settings/OTA
+        # services' Write-only encryption requirement is unreachable from
+        # those centrals. See docs/design-decisions.md "既知の制約".
+        properties: [read]
+        read_requirement: encryption
+        value: {type: uint8}
+
+  - name: settings
+    uuid: 6386F81E-914D-4E31-AA57-8103B26F99EA
+    write_requirement: encryption  # applies to every writable characteristic below
+    characteristics:
+      - name: device_label
+        uuid: 22FDED95-1E87-42F4-82B5-C36D125E2710
+        properties: [read, write]
+        value: {type: utf8, max_bytes: 16}
+
+      - name: power_save_mode
+        uuid: E7A5912F-716B-4C21-B0C9-74B1006B54EC
+        properties: [read, write]
+        value: {type: uint8}
+        enum: {0: disabled, 1: enabled}
+
+      - name: temperature_threshold
+        uuid: 36F0A3BA-586E-4A0D-B26E-D469CE540553
+        properties: [read, write]
+        value: {type: int16}
+        scale: 0.01
+        unit: degC
+        sentinels:
+          -32768: {meaning: unset}  # INT16_MIN
+
+      - name: connection_priority
+        uuid: D1CEB30A-89E7-469C-BB84-52501A2BCCD6
+        properties: [read, write]
+        value: {type: uint8}
+        enum: {0: responsive, 1: low_power}
+
+      - name: factory_reset
+        uuid: 0F30E0E5-2C21-4080-B1EF-D91E8C1622DB
+        properties: [write]
+        value: {type: uint16}
+        const: 0xDEAD
+
+      - name: rssi_notify_interval
+        uuid: 05A604AB-CC5F-40AB-8EFB-2010250C9174
+        properties: [read, write]
+        value: {type: uint8}
+        enum: {0: piggyback_5s, 1: dedicated_1s}
+
+      - name: current_time
+        uuid: 55163DE6-9897-40A3-A5B9-EDF2B8B425E8
+        properties: [read, write]
+        value: {type: uint32}
+        unit: unix_s
+
+  - name: ota
+    uuid: 9D05F3A8-36ED-475E-92AB-0B02C5EEC41B
+    write_requirement: encryption
+    characteristics:
+      - name: ota_control
+        uuid: 23D589BA-1E7A-4066-AA4B-739BD5FFA648
+        properties: [write]
+        # [opcode:1][payload]. 0x01=START (payload: uint32 image size), 0x02=ABORT.
+        # The payload is opcode-dependent, so the raw bytes are built by
+        # aoitooth.domain.ota rather than a fixed struct here.
+        value: {type: bytes, max_len: 5}
+
+      - name: ota_data
+        uuid: 2BB45BDB-5711-4362-9EB2-CAE20E0DFE58
+        properties: [write]
+        value: {type: bytes, max_len: 512}
+
+      - name: ota_status
+        uuid: 28CD54A9-01B2-4ADE-8BEC-70A8C70FB254
+        properties: [read, notify]
+        value:
+          type: struct
+          fields:
+            - {name: state, type: uint8}
+            - {name: bytes_written, type: uint32}
+        record: true

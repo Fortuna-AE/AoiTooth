@@ -7,8 +7,8 @@ from PySide6.QtCore import QEvent, QPointF, Qt
 from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import QApplication
 
-from ble_diag_console.adapters.presenters.recording_presenter import TimeAxis
-from ble_diag_console.ui.gui import theme
+from aoitooth.adapters.presenters.recording_presenter import TimeAxis
+from aoitooth.ui.gui import theme
 
 pytestmark = pytest.mark.gui
 

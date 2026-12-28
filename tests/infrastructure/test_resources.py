@@ -6,10 +6,10 @@ in CI), back when the entry point had nothing else to do. Now that
 automated regression test rather than a manual command.
 """
 
-from ble_diag_console.adapters.codec import Codec
-from ble_diag_console.domain.errors import BleDiagError
-from ble_diag_console.infrastructure.container import Container
-from ble_diag_console.infrastructure.resources import bundled_profile_repository
+from aoitooth.adapters.codec import Codec
+from aoitooth.domain.errors import AoiToothError
+from aoitooth.infrastructure.container import Container
+from aoitooth.infrastructure.resources import bundled_profile_repository
 
 
 def test_every_bundled_profile_loads_and_builds_a_codec():
@@ -18,7 +18,7 @@ def test_every_bundled_profile_loads_and_builds_a_codec():
     assert names, "no bundled profiles found"
 
     for name in names:
-        profile = repository.get(name)  # raises BleDiagError on an invalid profile
+        profile = repository.get(name)  # raises AoiToothError on an invalid profile
         Codec(profile)  # constructs without raising
 
 
@@ -36,5 +36,5 @@ def test_container_validates_the_configured_profile_eagerly():
     container = Container()
     try:
         _ = container.profile
-    except BleDiagError as exc:
+    except AoiToothError as exc:
         raise AssertionError(f"bundled default profile should be valid: {exc}") from exc

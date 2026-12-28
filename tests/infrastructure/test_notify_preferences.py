@@ -1,6 +1,6 @@
 """The Notify ON/OFF memory survives a new instance, i.e. an app restart (REQ-DIA-033)."""
 
-from ble_diag_console.infrastructure.notify_preferences import QSettingsNotifyPreferences
+from aoitooth.infrastructure.notify_preferences import QSettingsNotifyPreferences
 
 
 def test_choices_round_trip_per_profile(tmp_path):

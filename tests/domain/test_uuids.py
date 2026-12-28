@@ -1,6 +1,6 @@
 import pytest
 
-from ble_diag_console.domain.uuids import normalize_uuid
+from aoitooth.domain.uuids import normalize_uuid
 
 
 def test_dashed_128_bit_is_lowercased():

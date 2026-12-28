@@ -5,8 +5,8 @@ session ends until the next connect (REQ-REC-003)."""
 import asyncio
 from datetime import datetime
 
-from ble_diag_console.application.recording import Recorder
-from ble_diag_console.domain.session import Phase, SessionState
+from aoitooth.application.recording import Recorder
+from aoitooth.domain.session import Phase, SessionState
 
 T0 = datetime(2026, 12, 28, 9, 0, 0)
 

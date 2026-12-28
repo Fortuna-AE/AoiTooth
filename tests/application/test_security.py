@@ -2,8 +2,8 @@ import asyncio
 
 import pytest
 
-from ble_diag_console.application.security import SecuritySession
-from ble_diag_console.infrastructure.resources import bundled_profile_repository
+from aoitooth.application.security import SecuritySession
+from aoitooth.infrastructure.resources import bundled_profile_repository
 
 
 @pytest.fixture
@@ -29,7 +29,7 @@ def test_is_supported_true_when_profile_declares_the_probe(profile):
 
 
 def test_is_supported_false_for_a_profile_without_a_probe():
-    from ble_diag_console.adapters.yaml_profile_repository import YamlProfileRepository
+    from aoitooth.adapters.yaml_profile_repository import YamlProfileRepository
 
     minimal_yaml = """
     name: minimal

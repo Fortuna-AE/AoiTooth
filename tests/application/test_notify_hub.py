@@ -2,7 +2,7 @@
 
 import asyncio
 
-from ble_diag_console.application.notify_hub import NotifyHub
+from aoitooth.application.notify_hub import NotifyHub
 
 UUID = "b4729bf7-3ada-4b0b-9181-b980131e6466"
 
