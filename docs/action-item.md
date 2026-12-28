@@ -22,7 +22,7 @@
 
 | 項目 | 内容 | 現状 |
 | --- | --- | --- |
-| CI の結果確認 | `main` への push で起動する CI が緑になるかを確認する | `v0.9.0` までは緑。`tests/ui/` を加えた `v0.9.1` 以降は、テストを集める段階で失敗していた（`v0.10.2` で確認、2026-12-28）。`--ignore=tests/ui` で直し、CI を `develop` への push でも動くようにした。緑になるかは**未確認** |
+| CI の結果確認 | `main` への push で起動する CI が緑になるかを確認する | `v0.9.0` までは緑。`tests/ui/` を加えた `v0.9.1` 以降は、テストを集める段階で失敗していた（`v0.10.2` で確認、2026-12-28）。`--ignore=tests/ui` で直し、CI を `develop` への push でも動くようにした。`develop` への push で緑になった（2026-12-28）。`main` は次のリリースで緑になる見込み |
 | GitHub のリポジトリ名の変更 | アプリ名を AoiTooth に改めた（[docs/design-decisions.md](design-decisions.md) の「位置づけ」）。GitHub のリポジトリ `Fortuna-AE/ble-diag-console` の名前も合わせて変える。GitHub は旧 URL から新しい URL へ転送する | 未実施（GitHub 側の操作） |
 | 着手順 (6): Briefcase パッケージング | 署名の無い .dmg / .msi をタグの push で作り、GitHub Releases に公開する。[docs/packaging.md](packaging.md) を参照 | `v0.10.1` で、署名の無い .dmg / .msi を添付した Release を公開した（`v0.10.0` は Windows の処理の失敗で公開できなかった）。Windows では、スマート アプリ コントロールをオフにして起動できた。macOS で「このまま開く」から開けるかは**未確認**（2026-12-28 時点） |
 | 配布物の署名 | macOS の Developer ID 署名と notarize、Windows の Authenticode 署名（Azure Trusted Signing など）。Windows のスマート アプリ コントロールは署名の無いアプリを例外なく止める | 未着手（当面は署名なしで配る） |
