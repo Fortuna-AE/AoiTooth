@@ -30,4 +30,5 @@ jobs:
         run: python scripts/check_architecture.py
 
       - name: Tests
-        run: pytest
+        # tests/ui/ drives the Qt window; CI starts no GUI (docs/action-item.md).
+        run: pytest -m "not gui"
