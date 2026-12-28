@@ -19,7 +19,9 @@
 AoiTooth/
 ├── docs/                              # 設計・仕様文書（本ディレクトリ）
 │   └── 20-requirements/               # 要求仕様と、接続セッションの Quint モデル（formal/）
+├── icons/                             # 配布物のアイコン（.icns / .ico / PNG）。scripts/make_icons.py で作る
 ├── prototype/behavior/index.html      # 振る舞い検証用の試作（単一 HTML、偽デバイスで動く）
+├── prototype/{layout,icon}/index.html # 画面の構成とアイコンの試作
 ├── pyproject.toml                     # 依存 + Briefcase 設定
 ├── src/aoitooth/
 │   ├── domain/
@@ -53,10 +55,11 @@ AoiTooth/
 │   │   ├── motion.py                  # OS の「動きを減らす」設定の読み取り
 │   │   └── resources.py               # importlib.resources で同梱プロファイルを読む
 │   ├── ui/
-│   │   ├── gui/                       # app.py（qasync 起動）/ main_window / shell / device_list / characteristic_table / charts / log_pane / report_dialog / theme / *_view
+│   │   ├── gui/                       # app.py（qasync 起動）/ main_window / shell / device_list / characteristic_table / charts / log_pane / report_dialog / theme / icon / *_view
 │   │   └── cli/main.py               # 同じユースケースを呼び出す薄い CLI（未実装）
 │   ├── resources/profiles/
 │   │   └── xiao-esp32c3.yml           # パッケージデータとして同梱
+│   ├── resources/icon/aoitooth.svg    # アプリのアイコンの原画（パッケージデータ）
 │   └── __main__.py                    # composition root
 └── tests/{domain,application,adapters,infrastructure}/   # src をミラーする。transport / ui は手動確認
 ```
@@ -109,7 +112,7 @@ AoiTooth/
 - `infrastructure/legacy_settings.py`: 改名前の名前 `ble-diag-console` で保存した設定を、起動時に新しい保存先 `AoiTooth` へ写す。新しい保存先が空のときだけ写すため、改名後に変えた設定を古い値で上書きしない。古い設定は消さない。
 - `infrastructure/motion.py`: OS の「動きを減らす」設定を読む。Qt にはこの設定を読む API が無いため、macOS は `defaults` コマンド、Windows は `SystemParametersInfo` で読む。読めなければ「減らさない」として扱う。
 - `infrastructure/resources.py`: `importlib.resources` 経由で同梱プロファイル（`resources/profiles/`）にアクセスする。パッケージデータとして配置しているため .dmg / .msi にそのまま含まれる。
-- `ui/gui/`: PySide6 + `qasync`。ビューは presenter にバインドするだけで、ユースケースを直接呼ばない。`main_window.py` は左端に `shell.py` のアイコン列、その右の上端にパンくずの欄、中央にページ、下に `log_pane.py` の BLE ログを置く。ページは `device_list.py` のデバイス一覧と、表示中のデバイスのページの 2 種類で、どちらを出すかは `screen_presenter.py` が決める。`shell.py` には、アイコン列、パンくずの欄、折りたたみ式のグループ、ページの見出し、直前の操作の結果を示すバッジをまとめる。アイコン列の「不具合報告…」は `report_dialog.py` を開く。配色は `theme.py` に集め、試作の配色をライトとダークの組で持つ。各ビューは色を直接書かず、`theme.style` でスタイルシートを組み立て方ごと登録する。OS の外観が切り替わると、登録したスタイルシートを組み立て直す（`REQ-UI-006`）。デバイスのページの見出しの下は、未接続のデバイスでは `advertisement_view.py`、セッションを持つデバイスでは `device_view.py` である。`DeviceView` はデバイスごとに 1 つ作り、タブと入力内容を保持したまま切り替える。タブは Diagnostics と OTA の 2 つで、Diagnostics タブには、上から記録の操作、`charts.py` の推移グラフ、`characteristic_table.py` の Characteristic 表を置く。グラフは `QPainter` で描き、押すと接続開始からの拡大表示に切り替える。表の行は、再接続しても構成が同じであれば作り直さず、入力中の値を保持する。
+- `ui/gui/`: PySide6 + `qasync`。ビューは presenter にバインドするだけで、ユースケースを直接呼ばない。`main_window.py` は左端に `shell.py` のアイコン列、その右の上端にパンくずの欄、中央にページ、下に `log_pane.py` の BLE ログを置く。ページは `device_list.py` のデバイス一覧と、表示中のデバイスのページの 2 種類で、どちらを出すかは `screen_presenter.py` が決める。`shell.py` には、アイコン列、パンくずの欄、折りたたみ式のグループ、ページの見出し、直前の操作の結果を示すバッジをまとめる。アイコン列の「不具合報告…」は `report_dialog.py` を開く。配色は `theme.py` に集め、試作の配色をライトとダークの組で持つ。各ビューは色を直接書かず、`theme.style` でスタイルシートを組み立て方ごと登録する。OS の外観が切り替わると、登録したスタイルシートを組み立て直す（`REQ-UI-006`）。アプリのアイコンは `icon.py` が原画の SVG から大きさごとに描き、`app.py` が `QApplication` に設定する（`REQ-UI-007`）。macOS では板の周りに余白を残し、それ以外では板を四角いっぱいに広げる。Windows では `python` から起動するとタスクバーで Python と同じ項目にまとめられるため、アプリ独自の ID を設定する。デバイスのページの見出しの下は、未接続のデバイスでは `advertisement_view.py`、セッションを持つデバイスでは `device_view.py` である。`DeviceView` はデバイスごとに 1 つ作り、タブと入力内容を保持したまま切り替える。タブは Diagnostics と OTA の 2 つで、Diagnostics タブには、上から記録の操作、`charts.py` の推移グラフ、`characteristic_table.py` の Characteristic 表を置く。グラフは `QPainter` で描き、押すと接続開始からの拡大表示に切り替える。表の行は、再接続しても構成が同じであれば作り直さず、入力中の値を保持する。
 - `ui/cli/main.py`: 同じユースケースを呼び出す薄い CLI。Qt を必要とせず、実機スモークを実行できる。**未実装**（2026-12-08 時点）。
 - `__main__.py`: composition root。`container` を構築し、UI を起動するだけ。
 
