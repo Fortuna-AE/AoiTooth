@@ -1,6 +1,11 @@
 # リリースノート
 
-　この文書は、AoiTooth の版ごとに、利用者から見て変わったことを新しい順に記す。各版は Git の annotated tag `vX.Y.Z` として取り出せる。配布物（`.dmg`・`.msi`）は 0.10.0 から GitHub Releases に置き、0.9.1 までの版はソースから起動する。0.9.1 までの版は、改名前の名前 ble-diag-console で公開した。
+　この文書は、AoiTooth の版ごとに、利用者から見て変わったことを新しい順に記す。各版は Git の annotated tag `vX.Y.Z` として取り出せる。配布物（`.dmg`・`.msi`）は 0.10.1 から GitHub Releases に置き、0.10.0 までの版はソースから起動する。0.9.1 までの版は、改名前の名前 ble-diag-console で公開した。
+
+## 0.10.1（2026-12-28）
+
+- **最初の配布物を公開した。** macOS 用の `.dmg`（macOS 13 以降、Intel と Apple シリコン）と Windows 用の `.msi` を、署名なしで GitHub Releases に置く。初回の起動で出る警告の越え方は [README.md](../../README.md) の「配布物から」に記す。
+- 0.10.0 で配布物を公開できなかった問題を直した。Windows でリリースノートを読む処理が、日本語を書き出せずに止まっていた。アプリの内容は 0.10.0 と同じである。
 
 ## 0.10.0（2026-12-28）
 
@@ -9,8 +14,8 @@
 - 自動記録の保存先を `~/Documents/AoiTooth/` に改めた。改名前の記録は `~/Documents/ble-diag-console/` に残る。
 - アプリのアイコンを作り、Dock（macOS）、タスクバーとタイトルバー（Windows）に表示するようにした。
 - 使い方の手引き（[docs/70-operation/user-guide.md](../70-operation/user-guide.md)）を加えた。
-- **最初の配布物を公開した。** macOS 用の `.dmg`（macOS 13 以降、Intel と Apple シリコン）と Windows 用の `.msi` を、署名なしで GitHub Releases に置く。初回の起動で出る警告の越え方は [README.md](../../README.md) の「配布物から」に記す。
 - ライセンスを MIT と定めた。
+- 配布物の公開を試みたが、Windows 版を作る処理が失敗し、配布物は公開されなかった。
 
 ## 0.9.1（2026-12-28）
 

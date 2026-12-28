@@ -46,6 +46,21 @@ def test_the_current_version_has_a_section():
     assert release_notes.main(["release_notes.py", release_notes_version()]) == 0
 
 
+def test_the_notes_are_written_as_utf8_on_any_console():
+    """Windows runners default stdout to cp1252, which has no Japanese."""
+    import os
+    import subprocess
+    import sys
+
+    env = {**os.environ, "PYTHONIOENCODING": "cp1252"}
+    out = subprocess.run(
+        [sys.executable, str(SCRIPT), release_notes_version()], env=env, capture_output=True
+    )
+
+    assert out.returncode == 0, out.stderr.decode(errors="replace")
+    assert "AoiTooth" in out.stdout.decode("utf-8")
+
+
 def release_notes_version() -> str:
     import tomllib
 

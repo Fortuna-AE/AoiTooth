@@ -66,6 +66,8 @@ def main(argv: list[str]) -> int:
     if body is None:
         print(f"{NOTES.relative_to(ROOT)} has no section for {version}", file=sys.stderr)
         return 1
+    # The notes are Japanese; Windows runners default stdout to cp1252.
+    sys.stdout.reconfigure(encoding="utf-8")
     sys.stdout.write(absolute_links(body, f"v{version}"))
     return 0
 
