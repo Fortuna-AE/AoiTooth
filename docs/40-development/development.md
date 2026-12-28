@@ -49,7 +49,7 @@ pytest                                 # GUI テスト（tests/ui/、offscreen�
 
 　実機での確認の範囲は限られる。`XIAO-BLE-7EE1EA` を相手に、scan・接続・discover・Read・Notify と、GUI での scan から切断までの流れを確認済みである（2026-09-14 時点）。暗号化が必要な Write と OTA の転送は、実機では未確認である。`adapters/bleak_transport.py` は自動テストを持たず、実機での手動確認だけで検証する。
 
-　次に行うことと未決事項は [docs/action-item.md](../action-item.md) にまとめる。
+　次に行うことと未決事項は [docs/action-item.md](../action-item.md) に、今後の方針と 1.0.0 までの道筋は [docs/10-planning/roadmap.md](../10-planning/roadmap.md) にまとめる。
 
 ## 設計文書
 
@@ -63,4 +63,5 @@ pytest                                 # GUI テスト（tests/ui/、offscreen�
 | [docs/20-requirements/formal/session.qnt](../20-requirements/formal/session.qnt) | 接続セッションの Quint モデル（検査方法は要求仕様の「形式検証」） |
 | [docs/30-design/gui-layout.drawio.svg](../30-design/gui-layout.drawio.svg) | 画面の配置図 |
 | [docs/60-release/release-notes.md](../60-release/release-notes.md) | 版ごとの変更（利用者向け） |
+| [docs/10-planning/roadmap.md](../10-planning/roadmap.md) | 今後の方針と 1.0.0 までの道筋 |
 | [docs/action-item.md](../action-item.md) | 次に行うことと未決事項 |
